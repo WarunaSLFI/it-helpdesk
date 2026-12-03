@@ -2,6 +2,9 @@
 
 A ticket system for IT support. Users report problems, support agents pick them up, and every ticket has a deadline based on its priority (SLA). Built with **ASP.NET Core (.NET 11)**, **Angular 22** and **PostgreSQL**.
 
+**Live demo:** https://it-helpdesk-production-f4fedb16.up.railway.app
+(it sleeps when idle, so the first load can take a few seconds)
+
 > Try it with one click: the login page has demo accounts for a **user**, a **support agent** and an **admin**.
 
 ## Features
