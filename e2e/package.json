@@ -1,0 +1,12 @@
+{
+  "name": "it-helpdesk-e2e",
+  "private": true,
+  "description": "End-to-end tests: real browser, real API, real database.",
+  "scripts": {
+    "test": "playwright test",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2"
+  }
+}
