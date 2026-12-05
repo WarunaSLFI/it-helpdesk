@@ -1,8 +1,9 @@
-import { Component, computed, inject, resource, signal } from '@angular/core';
+import { Component, computed, effect, inject, resource, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Api, PRIORITIES, TicketFilters } from '../core/api';
 import { Auth } from '../core/auth';
 import { AgoPipe, DuePipe, StatusPipe } from '../core/format';
+import { Live } from '../core/live';
 
 /** Dashboard: numbers at the top, then the ticket queue with filters. */
 @Component({
@@ -148,6 +149,24 @@ export class TicketsPage {
   });
   protected readonly list = computed(() => this.tickets.value() ?? []);
   protected readonly stats = resource({ loader: () => this.api.stats() });
+
+  private readonly live = inject(Live);
+  private refreshTimer?: ReturnType<typeof setTimeout>;
+
+  constructor() {
+    // A ticket changed somewhere: refresh the queue and the numbers.
+    // Short wait, so a burst of changes means one reload, not ten.
+    effect(() => {
+      if (!this.live.lastChange()) return;
+      untracked(() => {
+        clearTimeout(this.refreshTimer);
+        this.refreshTimer = setTimeout(() => {
+          this.tickets.reload();
+          this.stats.reload();
+        }, 250);
+      });
+    });
+  }
 
   protected set(change: Partial<TicketFilters>) {
     this.filters.update((f) => ({ ...f, ...change }));

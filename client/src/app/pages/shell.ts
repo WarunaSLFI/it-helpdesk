@@ -1,7 +1,8 @@
-import { Component, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Auth } from '../core/auth';
 import { InitialsPipe } from '../core/format';
+import { Live } from '../core/live';
 
 /** Top bar + page content for signed-in users. */
 @Component({
@@ -19,6 +20,9 @@ import { InitialsPipe } from '../core/format';
           <a routerLink="/tickets/new" routerLinkActive="on" class="nav hide-sm">New ticket</a>
         </nav>
         <span class="spacer"></span>
+        <span class="live small" [class.on]="live.connected()" [title]="live.connected() ? 'Updates appear by themselves' : 'Offline: refresh to see changes'">
+          <span class="dot"></span><span class="hide-sm">{{ live.connected() ? 'Live' : 'Offline' }}</span>
+        </span>
         @if (auth.user(); as user) {
           <div class="row who">
             <span class="avatar">{{ user.name | initials }}</span>
@@ -41,6 +45,10 @@ import { InitialsPipe } from '../core/format';
     .nav:hover { background: #f0f3f8; text-decoration: none; }
     .nav.on { color: var(--brand); background: var(--brand-soft); }
     .role { background: #eef1f6; color: var(--muted); }
+    .live { display: flex; align-items: center; gap: 6px; color: var(--muted); font-weight: 700; }
+    .live .dot { width: 8px; height: 8px; border-radius: 50%; background: #b8bfcc; }
+    .live.on { color: #1d7a45; }
+    .live.on .dot { background: #22a35a; box-shadow: 0 0 0 3px #22a35a33; }
     @media (max-width: 720px) {
       .bar-inner { gap: 8px; }
       .name, .role, .hide-sm { display: none; }
@@ -48,11 +56,21 @@ import { InitialsPipe } from '../core/format';
     }
   `,
 })
-export class Shell {
+export class Shell implements OnInit, OnDestroy {
   protected readonly auth = inject(Auth);
+  protected readonly live = inject(Live);
   private readonly router = inject(Router);
 
+  ngOnInit() {
+    this.live.start();
+  }
+
+  ngOnDestroy() {
+    this.live.stop();
+  }
+
   async logout() {
+    await this.live.stop();
     await this.auth.logout();
     this.router.navigateByUrl('/login');
   }
