@@ -3,6 +3,7 @@ using System.Threading.RateLimiting;
 using Helpdesk.Api.Data;
 using Helpdesk.Api.Domain;
 using Helpdesk.Api.Endpoints;
+using Helpdesk.Api.Realtime;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -37,6 +38,10 @@ builder.Services
 builder.Services.AddDataProtection().PersistKeysToDbContext<HelpdeskDb>().SetApplicationName("it-helpdesk");
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy("Staff", p => p.RequireRole(nameof(Role.Agent), nameof(Role.Admin)));
+
+// Live updates: browsers get a small "ticket changed" message over a WebSocket.
+builder.Services.AddSignalR();
+builder.Services.AddSingleton<TicketNotifier>();
 
 // Slow down password guessing: limited auth requests per IP per minute.
 var authPerMinute = builder.Configuration.GetValue("RateLimit:AuthPerMinute", 20);
@@ -80,6 +85,8 @@ app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
 app.MapAuth();
 app.MapTickets();
 app.MapStats();
+app.MapReports();
+app.MapHub<TicketHub>(TicketHub.Path);
 
 // Unknown API routes are a 404; every other path loads the Angular app (client-side routing).
 app.MapFallback("/api/{**rest}", () => Results.NotFound());

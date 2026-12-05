@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Helpdesk.Api.Data;
 using Helpdesk.Api.Domain;
+using Helpdesk.Api.Realtime;
 using Microsoft.EntityFrameworkCore;
 
 namespace Helpdesk.Api.Endpoints;
@@ -75,7 +76,7 @@ public static class TicketEndpoints
             return Results.Ok(list);
         });
 
-        tickets.MapPost("", async (CreateTicketRequest req, HelpdeskDb db, ClaimsPrincipal me) =>
+        tickets.MapPost("", async (CreateTicketRequest req, HelpdeskDb db, ClaimsPrincipal me, TicketNotifier notify) =>
         {
             var title = req.Title?.Trim() ?? "";
             var description = req.Description?.Trim() ?? "";
@@ -100,6 +101,7 @@ public static class TicketEndpoints
             };
             db.Tickets.Add(ticket);
             await db.SaveChangesAsync();
+            await notify.TicketChanged(ticket.Id, ticket.CreatedById);
             return Results.Created($"/api/tickets/{ticket.Id}", new { ticket.Id });
         });
 
@@ -109,7 +111,7 @@ public static class TicketEndpoints
             return ticket is null ? Results.NotFound() : Results.Ok(ToDetail(ticket, me.IsStaff()));
         });
 
-        tickets.MapPatch("/{id:int}", async (int id, UpdateTicketRequest req, HelpdeskDb db, ClaimsPrincipal me) =>
+        tickets.MapPatch("/{id:int}", async (int id, UpdateTicketRequest req, HelpdeskDb db, ClaimsPrincipal me, TicketNotifier notify) =>
         {
             var ticket = await LoadVisible(db, me, id, tracking: true);
             if (ticket is null) return Results.NotFound();
@@ -164,10 +166,11 @@ public static class TicketEndpoints
 
             ticket.UpdatedAt = now;
             await db.SaveChangesAsync();
+            await notify.TicketChanged(ticket.Id, ticket.CreatedById);
             return Results.Ok(ToDetail(ticket, staff));
         });
 
-        tickets.MapPost("/{id:int}/comments", async (int id, CreateCommentRequest req, HelpdeskDb db, ClaimsPrincipal me) =>
+        tickets.MapPost("/{id:int}/comments", async (int id, CreateCommentRequest req, HelpdeskDb db, ClaimsPrincipal me, TicketNotifier notify) =>
         {
             var ticket = await LoadVisible(db, me, id, tracking: true);
             if (ticket is null) return Results.NotFound();
@@ -196,6 +199,8 @@ public static class TicketEndpoints
 
             ticket.UpdatedAt = now;
             await db.SaveChangesAsync();
+            // The owner can't see internal notes, so they aren't told about them.
+            await notify.TicketChanged(ticket.Id, ticket.CreatedById, staffOnly: req.IsInternal);
             return Results.Created($"/api/tickets/{id}", ToDetail(ticket, staff));
         });
 

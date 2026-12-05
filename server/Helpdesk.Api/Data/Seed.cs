@@ -11,6 +11,78 @@ public static class Seed
 
     public static async Task RunAsync(HelpdeskDb db, bool withSampleTickets)
     {
+        await SeedDemo(db, withSampleTickets);
+        if (withSampleTickets) await SeedHistory(db);
+    }
+
+    /// <summary>Two weeks of finished tickets, so the reports page has something to show.</summary>
+    private static async Task SeedHistory(HelpdeskDb db)
+    {
+        const string historyEmail = "demo-user3@helpdesk.demo";
+        if (await db.Users.AnyAsync(u => u.Email == historyEmail)) return;
+
+        var requester = new User
+        {
+            Email = historyEmail,
+            Name = "Mia Nieminen",
+            Role = Role.User,
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))),
+        };
+        db.Users.Add(requester);
+
+        var staff = await db.Users.Where(u => u.Role != Role.User).OrderBy(u => u.Id).ToListAsync();
+        if (staff.Count == 0) return;
+
+        (string Title, Category Category)[] topics =
+        [
+            ("Cannot connect to the office Wi-Fi", Category.Network),
+            ("Teams keeps logging me out", Category.Software),
+            ("Keyboard missing some keys", Category.Hardware),
+            ("Need access to the finance share", Category.Account),
+            ("Laptop fan is very loud", Category.Hardware),
+            ("Outlook search does not find old mail", Category.Software),
+            ("VPN is very slow in the evening", Category.Network),
+            ("Reset my MFA phone", Category.Account),
+            ("Projector in meeting room B has no signal", Category.Hardware),
+            ("Install a PDF editor", Category.Software),
+            ("Shared calendar is not updating", Category.Other),
+        ];
+
+        // Same "random" history every time, so screenshots and tests are stable.
+        var random = new Random(42);
+        var now = DateTime.UtcNow;
+        for (var i = 0; i < 46; i++)
+        {
+            var (title, category) = topics[i % topics.Length];
+            var priority = (Priority)random.Next(0, 4);
+            var created = now.AddDays(-random.Next(1, 14)).AddHours(-random.Next(0, 10));
+            // Most tickets are fixed in time; some take longer than the SLA allows.
+            var limit = Sla.ResolveWithin(priority).TotalHours;
+            var hours = random.NextDouble() < 0.8 ? limit * (0.15 + random.NextDouble() * 0.75) : limit * (1.1 + random.NextDouble());
+            var resolved = created.AddHours(hours);
+            if (resolved > now.AddHours(-1)) resolved = now.AddHours(-1);
+            var agent = staff[random.Next(staff.Count)];
+
+            db.Tickets.Add(new Ticket
+            {
+                Title = title,
+                Description = "Example ticket from the demo history.",
+                Category = category,
+                Priority = priority,
+                Status = random.NextDouble() < 0.6 ? TicketStatus.Closed : TicketStatus.Resolved,
+                CreatedBy = requester,
+                Assignee = agent,
+                CreatedAt = created,
+                UpdatedAt = resolved,
+                DueAt = Sla.DueAt(created, priority),
+                ResolvedAt = resolved,
+            });
+        }
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task SeedDemo(HelpdeskDb db, bool withSampleTickets)
+    {
         if (await db.Users.AnyAsync(u => u.Email.EndsWith("@helpdesk.demo"))) return;
 
         // Demo accounts sign in with the "demo" button only, so their password is random and never used.

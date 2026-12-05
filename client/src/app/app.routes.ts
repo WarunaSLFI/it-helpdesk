@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, guestGuard } from './core/auth';
+import { authGuard, guestGuard, staffGuard } from './core/auth';
 
 export const routes: Routes = [
   {
@@ -23,6 +23,12 @@ export const routes: Routes = [
         path: 'tickets/new',
         title: 'New ticket · IT Helpdesk',
         loadComponent: () => import('./pages/new-ticket').then((m) => m.NewTicketPage),
+      },
+      {
+        path: 'reports',
+        canActivate: [staffGuard],
+        title: 'Reports · IT Helpdesk',
+        loadComponent: () => import('./pages/reports').then((m) => m.ReportsPage),
       },
       {
         path: 'tickets/:id',

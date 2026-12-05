@@ -1,9 +1,10 @@
 import { DatePipe } from '@angular/common';
-import { Component, inject, input, numberAttribute, resource, signal } from '@angular/core';
+import { Component, effect, inject, input, numberAttribute, resource, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Api, PRIORITIES, Priority, STATUSES, Status, TicketDetail, TicketUpdate, errorMessage } from '../core/api';
 import { Auth } from '../core/auth';
 import { AgoPipe, DuePipe, InitialsPipe, StatusPipe } from '../core/format';
+import { Live } from '../core/live';
 
 @Component({
   selector: 'app-ticket-detail',
@@ -173,6 +174,19 @@ export class TicketDetailPage {
     params: () => (this.auth.isStaff() ? true : undefined),
     loader: () => this.api.agents(),
   });
+
+  private readonly live = inject(Live);
+
+  constructor() {
+    // Someone else changed this ticket (a reply, a new status): show it without a page refresh.
+    effect(() => {
+      const change = this.live.lastChange();
+      if (!change || (change.id !== 0 && change.id !== untracked(() => this.id()))) return;
+      untracked(() => {
+        if (!this.busy()) this.ticket.reload();
+      });
+    });
+  }
 
   protected value<T = string>(event: Event): T {
     return (event.target as HTMLInputElement).value as T;
