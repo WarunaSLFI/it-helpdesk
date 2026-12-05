@@ -18,6 +18,9 @@ import { Live } from '../core/live';
         <nav class="row">
           <a routerLink="/tickets" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: true }" class="nav">Tickets</a>
           <a routerLink="/tickets/new" routerLinkActive="on" class="nav hide-sm">New ticket</a>
+          @if (auth.isStaff()) {
+            <a routerLink="/reports" routerLinkActive="on" class="nav">Reports</a>
+          }
         </nav>
         <span class="spacer"></span>
         <span class="live small" [class.on]="live.connected()" [title]="live.connected() ? 'Updates appear by themselves' : 'Offline: refresh to see changes'">

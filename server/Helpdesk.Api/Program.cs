@@ -85,6 +85,7 @@ app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
 app.MapAuth();
 app.MapTickets();
 app.MapStats();
+app.MapReports();
 app.MapHub<TicketHub>(TicketHub.Path);
 
 // Unknown API routes are a 404; every other path loads the Angular app (client-side routing).

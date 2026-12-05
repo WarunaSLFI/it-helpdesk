@@ -44,6 +44,19 @@ export interface Stats {
   byStatus: Record<Status, number>; activeByPriority: Record<Priority, number>;
 }
 
+export interface DayCount { date: string; created: number; resolved: number; }
+export interface Report {
+  days: number;
+  daily: DayCount[];
+  slaMetPercent: number | null;
+  resolvedInPeriod: number;
+  avgResolutionHours: number | null;
+  slaByPriority: { priority: Priority; resolved: number; onTime: number }[];
+  activeByCategory: { category: Category; active: number }[];
+  agentLoad: { agent: Person; active: number; overdue: number }[];
+}
+export type ReportDays = 7 | 14 | 30;
+
 export interface TicketFilters {
   view: 'active' | 'overdue' | 'all';
   priority: Priority | '';
@@ -85,6 +98,9 @@ export class Api {
   }
   agents() { return firstValueFrom(this.http.get<Person[]>('/api/agents')); }
   stats() { return firstValueFrom(this.http.get<Stats>('/api/stats')); }
+  report(days: ReportDays) {
+    return firstValueFrom(this.http.get<Report>('/api/reports', { params: { days } }));
+  }
 }
 
 /** Turns an API error into one short sentence for the user. */

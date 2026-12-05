@@ -46,6 +46,14 @@ export const guestGuard: CanActivateFn = async () => {
   return (await inject(Auth).ensureLoaded()) ? router.createUrlTree(['/tickets']) : true;
 };
 
+/** Pages for support staff only; everyone else goes back to their tickets. */
+export const staffGuard: CanActivateFn = async () => {
+  const router = inject(Router);
+  const auth = inject(Auth);
+  await auth.ensureLoaded();
+  return auth.isStaff() ? true : router.createUrlTree(['/tickets']);
+};
+
 /** If the session ends (401), go back to the login page. */
 export const sessionInterceptor: HttpInterceptorFn = (req, next) => {
   const router = inject(Router);
