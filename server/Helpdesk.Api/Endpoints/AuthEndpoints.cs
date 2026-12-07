@@ -52,7 +52,11 @@ public static class AuthEndpoints
             var user = await db.Users.SingleOrDefaultAsync(u => u.Email == email);
             // Same message for "no such user" and "wrong password", so emails can't be guessed.
             if (user is null || !BCrypt.Net.BCrypt.Verify(req.Password ?? "", user.PasswordHash))
+            {
+                // The email is not logged: it is personal data, and could be a password typed in the wrong box.
+                Log(http).LogWarning("Sign-in failed: wrong email or password");
                 return Results.Problem("Wrong email or password.", statusCode: StatusCodes.Status401Unauthorized);
+            }
 
             await SignIn(http, user);
             return Results.Ok(ToDto(user));
@@ -104,8 +108,12 @@ public static class AuthEndpoints
 
     private static UserDto ToDto(User u) => new(u.Id, u.Name, u.Email, u.Role);
 
+    private static ILogger Log(HttpContext http) =>
+        http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Helpdesk.Auth");
+
     private static Task SignIn(HttpContext http, User user)
     {
+        Log(http).LogInformation("User {UserId} signed in as {Role}", user.Id, user.Role);
         Claim[] claims =
         [
             new(ClaimTypes.NameIdentifier, user.Id.ToString()),

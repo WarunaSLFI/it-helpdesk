@@ -3,6 +3,7 @@ using System.Threading.RateLimiting;
 using Helpdesk.Api.Data;
 using Helpdesk.Api.Domain;
 using Helpdesk.Api.Endpoints;
+using Helpdesk.Api.Observability;
 using Helpdesk.Api.OpenApi;
 using Helpdesk.Api.Realtime;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -19,7 +20,25 @@ builder.Services.AddDbContext<HelpdeskDb>((sp, options) => options.UseNpgsql(
     npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", HelpdeskDb.Schema)));
 
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
-builder.Services.AddProblemDetails();
+// Error responses carry the request id, so a user can quote it and it can be found in the logs.
+builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ctx =>
+    ctx.ProblemDetails.Extensions["requestId"] = ctx.HttpContext.TraceIdentifier);
+
+// Logs are JSON lines outside development (appsettings.json), each with the request id.
+// Error tracking: with SENTRY_DSN set, unhandled errors are sent to Sentry, tagged with the request id.
+// Without it, Sentry is not started at all.
+var sentryDsn = builder.Configuration["SENTRY_DSN"];
+if (!string.IsNullOrWhiteSpace(sentryDsn))
+{
+    builder.WebHost.UseSentry(o =>
+    {
+        o.Dsn = sentryDsn;
+        o.Environment = builder.Environment.EnvironmentName;
+        o.SendDefaultPii = false; // no IP addresses, user names, cookies or request bodies
+        o.MaxRequestBodySize = Sentry.Extensibility.RequestSize.None;
+        o.TracesSampleRate = 0;
+    });
+}
 
 // API description at /openapi/v1.json, generated from the endpoints, and a docs page at /docs.
 builder.Services.AddHelpdeskOpenApi();
@@ -69,6 +88,8 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
 var app = builder.Build();
 
 app.UseForwardedHeaders();
+// Outside the exception handler, so the log line sees the final status code (500 after an error).
+app.UseRequestLogging();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
