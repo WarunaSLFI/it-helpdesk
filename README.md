@@ -10,6 +10,9 @@ A ticket system for IT support. Users report problems, support agents pick them 
 
 > Tip: open the demo in two windows, sign in as the user in one and the agent in the other, and watch tickets, replies and status changes appear without a reload.
 
+<p align="center"><img src="docs/demo.gif" alt="A user reports a problem. The support agent sees it appear in the queue, assigns it, replies and resolves it, and the user's page updates live." width="900"></p>
+<p align="center"><em>A user and a support agent side by side: the ticket, the reply and the status change all appear live, without a reload.</em></p>
+
 ## Screenshots
 
 <p>
