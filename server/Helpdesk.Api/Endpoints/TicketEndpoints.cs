@@ -22,6 +22,8 @@ public record TicketDetailDto(
     DateTime CreatedAt, DateTime UpdatedAt, DateTime DueAt, DateTime? ResolvedAt, bool IsOverdue,
     List<CommentDto> Comments, List<EventDto> Events);
 
+public record TicketCreatedDto(int Id);
+
 public record CreateTicketRequest(string? Title, string? Description, Category Category, Priority Priority);
 public record UpdateTicketRequest(TicketStatus? Status, Priority? Priority, int? AssigneeId, bool? Unassign);
 public record CreateCommentRequest(string? Body, bool IsInternal);
@@ -30,7 +32,7 @@ public static class TicketEndpoints
 {
     public static void MapTickets(this IEndpointRouteBuilder app)
     {
-        var tickets = app.MapGroup("/api/tickets").RequireAuthorization();
+        var tickets = app.MapGroup("/api/tickets").RequireAuthorization().WithTags("Tickets");
 
         tickets.MapGet("", async (
             HelpdeskDb db, ClaimsPrincipal me,
@@ -74,7 +76,14 @@ public static class TicketEndpoints
                 .ToListAsync();
 
             return Results.Ok(list);
-        });
+        })
+        .WithSummary("List tickets")
+        .WithDescription(
+            "Users only see their own tickets, staff see all. Filters: `status`, `priority`, " +
+            "`view` (`active` or `overdue`), `assignee` (`me` or `unassigned`) and `q` (text in the title " +
+            "or description, or a ticket number like `#12`). Open tickets come first, the one due soonest on top. " +
+            "At most 200 tickets.")
+        .Produces<List<TicketSummaryDto>>();
 
         tickets.MapPost("", async (CreateTicketRequest req, HelpdeskDb db, ClaimsPrincipal me, TicketNotifier notify) =>
         {
@@ -102,14 +111,22 @@ public static class TicketEndpoints
             db.Tickets.Add(ticket);
             await db.SaveChangesAsync();
             await notify.TicketChanged(ticket.Id, ticket.CreatedById);
-            return Results.Created($"/api/tickets/{ticket.Id}", new { ticket.Id });
-        });
+            return Results.Created($"/api/tickets/{ticket.Id}", new TicketCreatedDto(ticket.Id));
+        })
+        .WithSummary("Open a ticket")
+        .WithDescription("The due date comes from the priority (the SLA).")
+        .Produces<TicketCreatedDto>(StatusCodes.Status201Created)
+        .ProducesValidationProblem();
 
         tickets.MapGet("/{id:int}", async (int id, HelpdeskDb db, ClaimsPrincipal me) =>
         {
             var ticket = await LoadVisible(db, me, id, tracking: false);
             return ticket is null ? Results.NotFound() : Results.Ok(ToDetail(ticket, me.IsStaff()));
-        });
+        })
+        .WithSummary("One ticket with its comments and history")
+        .WithDescription("Internal notes are only shown to staff. Another user's ticket gives 404, so ticket numbers don't leak.")
+        .Produces<TicketDetailDto>()
+        .Produces(StatusCodes.Status404NotFound);
 
         tickets.MapPatch("/{id:int}", async (int id, UpdateTicketRequest req, HelpdeskDb db, ClaimsPrincipal me, TicketNotifier notify) =>
         {
@@ -168,7 +185,15 @@ public static class TicketEndpoints
             await db.SaveChangesAsync();
             await notify.TicketChanged(ticket.Id, ticket.CreatedById);
             return Results.Ok(ToDetail(ticket, staff));
-        });
+        })
+        .WithSummary("Change the status, priority or assignee")
+        .WithDescription(
+            "Send only the fields to change. Staff can change everything. The person who opened the ticket " +
+            "can only close it, or reopen it after it was resolved or closed. Every change is kept in the history.")
+        .Produces<TicketDetailDto>()
+        .ProducesValidationProblem()
+        .Produces(StatusCodes.Status403Forbidden)
+        .Produces(StatusCodes.Status404NotFound);
 
         tickets.MapPost("/{id:int}/comments", async (int id, CreateCommentRequest req, HelpdeskDb db, ClaimsPrincipal me, TicketNotifier notify) =>
         {
@@ -202,7 +227,13 @@ public static class TicketEndpoints
             // The owner can't see internal notes, so they aren't told about them.
             await notify.TicketChanged(ticket.Id, ticket.CreatedById, staffOnly: req.IsInternal);
             return Results.Created($"/api/tickets/{id}", ToDetail(ticket, staff));
-        });
+        })
+        .WithSummary("Add a comment or an internal note")
+        .WithDescription("Only staff can add internal notes (`isInternal: true`). A reply from the user moves a Waiting ticket back to In progress.")
+        .Produces<TicketDetailDto>(StatusCodes.Status201Created)
+        .ProducesValidationProblem()
+        .Produces(StatusCodes.Status403Forbidden)
+        .Produces(StatusCodes.Status404NotFound);
 
         app.MapGet("/api/agents", async (HelpdeskDb db) =>
             Results.Ok(await db.Users.AsNoTracking()
@@ -210,7 +241,10 @@ public static class TicketEndpoints
                 .OrderBy(u => u.Name)
                 .Select(u => new PersonDto(u.Id, u.Name))
                 .ToListAsync()))
-            .RequireAuthorization("Staff");
+            .RequireAuthorization("Staff")
+            .WithTags("Tickets")
+            .WithSummary("Support agents and admins, for the assignee list")
+            .Produces<List<PersonDto>>();
     }
 
     private static async Task<Ticket?> LoadVisible(HelpdeskDb db, ClaimsPrincipal me, int id, bool tracking)

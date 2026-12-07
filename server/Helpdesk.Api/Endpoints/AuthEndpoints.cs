@@ -17,7 +17,7 @@ public static class AuthEndpoints
 {
     public static void MapAuth(this IEndpointRouteBuilder app)
     {
-        var auth = app.MapGroup("/api/auth");
+        var auth = app.MapGroup("/api/auth").WithTags("Auth");
 
         auth.MapPost("/register", async (RegisterRequest req, HelpdeskDb db, HttpContext http) =>
         {
@@ -38,7 +38,13 @@ public static class AuthEndpoints
 
             await SignIn(http, user);
             return Results.Ok(ToDto(user));
-        }).RequireRateLimiting("auth");
+        })
+        .RequireRateLimiting("auth")
+        .WithSummary("Create an account and sign in")
+        .WithDescription("New accounts get the User role. Sets the session cookie.")
+        .Produces<UserDto>()
+        .ProducesValidationProblem()
+        .Produces(StatusCodes.Status429TooManyRequests);
 
         auth.MapPost("/login", async (LoginRequest req, HelpdeskDb db, HttpContext http) =>
         {
@@ -50,7 +56,13 @@ public static class AuthEndpoints
 
             await SignIn(http, user);
             return Results.Ok(ToDto(user));
-        }).RequireRateLimiting("auth");
+        })
+        .RequireRateLimiting("auth")
+        .WithSummary("Sign in with email and password")
+        .WithDescription("Sets the session cookie. The error is the same for an unknown email and a wrong password.")
+        .Produces<UserDto>()
+        .ProducesProblem(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status429TooManyRequests);
 
         // One-click demo accounts, so visitors can try every role without signing up.
         auth.MapPost("/demo", async (DemoLoginRequest req, HelpdeskDb db, HttpContext http) =>
@@ -61,19 +73,30 @@ public static class AuthEndpoints
 
             await SignIn(http, user);
             return Results.Ok(ToDto(user));
-        }).RequireRateLimiting("auth");
+        })
+        .RequireRateLimiting("auth")
+        .WithSummary("Sign in as a demo user")
+        .WithDescription("Body: `{ \"role\": \"User\" }`, `\"Agent\"` or `\"Admin\"`. The easiest way to try the API from this page.")
+        .Produces<UserDto>()
+        .Produces(StatusCodes.Status404NotFound)
+        .Produces(StatusCodes.Status429TooManyRequests);
 
         auth.MapPost("/logout", async (HttpContext http) =>
         {
             await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             return Results.NoContent();
-        });
+        })
+        .WithSummary("Sign out")
+        .Produces(StatusCodes.Status204NoContent);
 
         auth.MapGet("/me", async (ClaimsPrincipal me, HelpdeskDb db) =>
         {
             var user = await db.Users.FindAsync(me.UserId());
             return user is null ? Results.Unauthorized() : Results.Ok(ToDto(user));
-        }).RequireAuthorization();
+        })
+        .RequireAuthorization()
+        .WithSummary("The signed-in user")
+        .Produces<UserDto>();
     }
 
     private static bool IsEmail(string value) =>

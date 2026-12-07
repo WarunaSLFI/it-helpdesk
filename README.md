@@ -8,6 +8,8 @@ A ticket system for IT support. Users report problems, support agents pick them 
 
 **[Try the live demo](https://it-helpdesk-production-f4fedb16.up.railway.app)** · one-click demo accounts for a **user**, a **support agent** and an **admin**. It sleeps when idle, so the first load can take a few seconds.
 
+**[API docs](https://it-helpdesk-production-f4fedb16.up.railway.app/docs)** · every endpoint with who can call it, request and response types, and a "try it" button (sign in with `POST /api/auth/demo` first). The raw OpenAPI document is at [`/openapi/v1.json`](https://it-helpdesk-production-f4fedb16.up.railway.app/openapi/v1.json).
+
 > Tip: open the demo in two windows, sign in as the user in one and the agent in the other, and watch tickets, replies and status changes appear without a reload.
 
 <p align="center"><img src="docs/demo.gif" alt="A user reports a problem. The support agent sees it appear in the queue, assigns it, replies and resolves it, and the user's page updates live." width="900"></p>
@@ -63,6 +65,7 @@ flowchart LR
 | `server/Helpdesk.Api/Domain` | Entities and the SLA rules (plain C#, no framework code) |
 | `server/Helpdesk.Api/Endpoints` | Minimal API endpoints: auth, tickets, stats, reports |
 | `server/Helpdesk.Api/Realtime` | SignalR hub and the notifier the endpoints call after a change |
+| `server/Helpdesk.Api/OpenApi` | OpenAPI document setup: overview, session cookie, who can call each endpoint |
 | `server/Helpdesk.Api/Data` | DbContext, code-first migrations, demo data |
 | `server/Helpdesk.Tests` | Unit, API and real-time tests (each test class gets its own throw-away database) |
 | `client/src/app/core` | Typed API client, auth state and guards, live connection |
@@ -84,6 +87,7 @@ flowchart LR
 | --- | --- | --- |
 | Unit | xUnit | SLA rules, connection string parsing |
 | API | xUnit + `WebApplicationFactory` | Every endpoint against a real PostgreSQL database: roles, validation, access rules, reports |
+| API docs | xUnit | The OpenAPI document lists every endpoint with a summary, typed responses and its access rule |
 | Real-time | xUnit + SignalR client | Who receives which live event (staff, owner, other users, internal notes) |
 | End-to-end | Playwright | Two browsers (user and agent) going through the whole ticket lifecycle with live updates, plus the reports page |
 
@@ -95,7 +99,7 @@ Requirements: .NET 11 SDK, Node.js 22, Docker.
 
 ```bash
 docker compose up -d                          # PostgreSQL on port 5435
-cd server/Helpdesk.Api && dotnet run --urls http://localhost:5080
+cd server/Helpdesk.Api && dotnet run --urls http://localhost:5080   # API docs: http://localhost:5080/docs
 cd client && npm install && npx ng serve      # http://localhost:4200 (proxies /api and the WebSocket to :5080)
 ```
 

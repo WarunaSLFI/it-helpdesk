@@ -89,6 +89,12 @@ public static class ReportEndpoints
                         active.Count(t => t.AssigneeId is null),
                         active.Count(t => t.AssigneeId is null && t.DueAt < now)))
                     .ToList()));
-        }).RequireAuthorization("Staff");
+        })
+        .RequireAuthorization("Staff")
+        .WithTags("Reports")
+        .WithSummary("Trends, SLA results and workload")
+        .WithDescription("`days` is 7, 14 or 30 (default 14).")
+        .Produces<ReportDto>()
+        .ProducesValidationProblem();
     }
 }

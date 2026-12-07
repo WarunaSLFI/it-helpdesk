@@ -41,6 +41,11 @@ public static class StatsEndpoints
                 AvgResolutionHours: resolved30.Count == 0 ? null : Math.Round(resolved30.Average(), 1),
                 ByStatus: Enum.GetValues<TicketStatus>().ToDictionary(s => s.ToString(), s => rows.Count(t => t.Status == s)),
                 ActiveByPriority: Enum.GetValues<Priority>().ToDictionary(p => p.ToString(), p => active.Count(t => t.Priority == p))));
-        }).RequireAuthorization();
+        })
+        .RequireAuthorization()
+        .WithTags("Stats")
+        .WithSummary("Numbers for the dashboard")
+        .WithDescription("Users get numbers for their own tickets, staff for all tickets.")
+        .Produces<StatsDto>();
     }
 }
