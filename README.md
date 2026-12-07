@@ -80,6 +80,8 @@ flowchart LR
 - **Reloads are debounced.** A burst of changes (for example an agent changing status and assignee) causes one reload, not several.
 - **Charts are plain SVG.** No chart library: two small Angular components, so the bundle stays small and the charts follow the app's own styles. Colors were checked for color-blind separation, values are written next to the bars, and the daily chart has a table view.
 - **Security by default.** Every ticket query is filtered by the signed-in user's role, other users' tickets return 404 (not 403) so ids don't leak, internal notes are removed from responses for non-staff, the session is an HttpOnly SameSite=Strict cookie, and logins are rate-limited.
+- **Logs you can follow.** Outside development, logs are JSON lines. Each API request writes one line (method, path, route, status, time, user id) and every line of a request shares its request id. The same id is in the `X-Request-Id` header and in every error response (`requestId`), so a user can quote it. Query strings, request bodies, emails and passwords are never logged.
+- **Error tracking when it's switched on.** With `SENTRY_DSN` set, unhandled errors are sent to Sentry, tagged with the request id and without personal data. Without it, Sentry isn't started.
 
 ## Testing
 
@@ -88,6 +90,7 @@ flowchart LR
 | Unit | xUnit | SLA rules, connection string parsing |
 | API | xUnit + `WebApplicationFactory` | Every endpoint against a real PostgreSQL database: roles, validation, access rules, reports |
 | API docs | xUnit | The OpenAPI document lists every endpoint with a summary, typed responses and its access rule |
+| Logging | xUnit + in-memory logger | One log line per request with its request id, the id in error responses, a 500 logged with its request id, and no emails, passwords or search text in the logs |
 | Real-time | xUnit + SignalR client | Who receives which live event (staff, owner, other users, internal notes) |
 | End-to-end | Playwright | Two browsers (user and agent) going through the whole ticket lifecycle with live updates, plus the reports page |
 
@@ -117,4 +120,4 @@ npx playwright test                           # starts the API by itself
 
 ## Deploy
 
-`Dockerfile` builds the Angular app and the API into one image. Set `DATABASE_URL` (a `postgres://` URL works) and the app applies migrations on start. SignalR uses the same origin and port, so no extra setup is needed behind Railway's proxy.
+`Dockerfile` builds the Angular app and the API into one image. Set `DATABASE_URL` (a `postgres://` URL works) and the app applies migrations on start. `SENTRY_DSN` is optional and turns on error tracking. SignalR uses the same origin and port, so no extra setup is needed behind Railway's proxy.
