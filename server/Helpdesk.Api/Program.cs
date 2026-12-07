@@ -3,11 +3,13 @@ using System.Threading.RateLimiting;
 using Helpdesk.Api.Data;
 using Helpdesk.Api.Domain;
 using Helpdesk.Api.Endpoints;
+using Helpdesk.Api.OpenApi;
 using Helpdesk.Api.Realtime;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
+using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -18,6 +20,9 @@ builder.Services.AddDbContext<HelpdeskDb>((sp, options) => options.UseNpgsql(
 
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddProblemDetails();
+
+// API description at /openapi/v1.json, generated from the endpoints, and a docs page at /docs.
+builder.Services.AddHelpdeskOpenApi();
 
 // Auth: a session cookie (HttpOnly, SameSite=Strict). The Angular app is served from the same site.
 builder.Services
@@ -81,15 +86,24 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
+app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }))
+    .WithTags("Health")
+    .WithSummary("Health check for the host");
 app.MapAuth();
 app.MapTickets();
 app.MapStats();
 app.MapReports();
 app.MapHub<TicketHub>(TicketHub.Path);
 
+app.MapOpenApi();
+app.MapScalarApiReference("/docs", o =>
+{
+    o.WithTitle("IT Helpdesk API").HideDeveloperTools().DisableAgent().DisableMcp();
+    o.Telemetry = false;
+});
+
 // Unknown API routes are a 404; every other path loads the Angular app (client-side routing).
-app.MapFallback("/api/{**rest}", () => Results.NotFound());
+app.MapFallback("/api/{**rest}", () => Results.NotFound()).ExcludeFromDescription();
 app.MapFallbackToFile("index.html");
 
 app.Run();
