@@ -3,6 +3,6 @@ subscription_id     = "00000000-0000-0000-0000-000000000000"
 budget_alert_emails = ["you@example.com"]
 
 # Optional
-# location          = "swedencentral"   # if North Europe is blocked on your student subscription
+# location          = "belgiumcentral"  # must be in your subscription's "Allowed resource deployment regions" policy
 # monthly_budget    = 10
 # budget_start_date = "2026-12-01"

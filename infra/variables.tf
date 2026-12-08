@@ -10,9 +10,9 @@ variable "subscription_name" {
 }
 
 variable "location" {
-  description = "Azure region. Azure for Students only allows a few regions per subscription; North Europe is the first choice, Sweden Central the fallback."
+  description = "Azure region. Azure for Students only allows a few regions per subscription (here: Poland Central, Belgium Central, Norway East, Austria East, Switzerland North). Poland Central has every service we need at the lowest price."
   type        = string
-  default     = "northeurope"
+  default     = "polandcentral"
 }
 
 variable "name" {

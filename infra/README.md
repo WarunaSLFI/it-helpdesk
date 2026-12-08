@@ -10,7 +10,7 @@ The Railway deployment is separate and unchanged. Azure is a second place the sa
 | --- | --- | --- | --- |
 | Resource group `rg-helpdesk` | `main.tf` | A folder that holds everything below. Delete it and everything is gone. | Free |
 | Log Analytics workspace | `monitoring.tf` | Where the app's JSON log lines are stored and can be searched. Capped at 0.1 GB a day, kept 30 days. | Free (first 5 GB/month free) |
-| PostgreSQL flexible server, B1ms, 32 GB | `database.tf` | The database. Smallest size: 1 vCPU, 2 GB RAM. | Free for 12 months on Azure for Students (750 h/month), then ≈ $13 compute + ≈ $4 storage |
+| PostgreSQL flexible server, B1ms, 32 GB | `database.tf` | The database. Smallest size: 1 vCPU, 2 GB RAM. | Free for 12 months on Azure for Students (750 h/month), then ≈ $15 compute + ≈ $4 storage |
 | Database `helpdesk` + firewall rule | `database.tf` | The database inside the server, and a rule that lets only Azure services connect. | Free |
 | Service Bus namespace (Basic) + queue `ticket-notifications` | `messaging.tf` | The queue between the API and the email worker. 5 tries, then the dead-letter queue. | $0.05 per million operations ≈ $0.01 |
 | Container Apps environment | `app.tf` | The place container apps run in. Consumption plan, no fixed price. | Free |
@@ -18,7 +18,7 @@ The Railway deployment is separate and unchanged. Azure is a second place the sa
 | 2 role assignments | `messaging.tf` | Let the app's own identity send to and read from the queue. No passwords or keys. | Free |
 | Budget alert, $10/month | `budget.tf` | Emails at 50 %, 80 %, 100 % and when Azure forecasts going over. It warns, it does not stop anything. | Free |
 
-**Expected total: about $0 a month** while the student database offer runs and the app sleeps when nobody uses it. Prices are North Europe retail prices from the Azure price list, December 2026.
+**Expected total: about $0 a month** while the student database offer runs and the app sleeps when nobody uses it. Prices are Poland Central retail prices from the Azure price list, December 2026.
 
 On Azure for Students, Azure stops everything by itself when the $100 credit runs out. No card is charged.
 
@@ -46,7 +46,13 @@ terraform apply       # creates it, after you type "yes"
 terraform destroy     # removes everything again
 ```
 
-Azure for Students only allows a few regions per subscription. If North Europe is blocked, set `location = "swedencentral"` in `terraform.tfvars`. To see your allowed regions: Azure portal → Policy → Assignments → "Allowed resource deployment regions".
+**Region.** Azure for Students only allows a few regions, set by a policy on each subscription. This one allows Poland Central, Belgium Central, Norway East, Austria East and Switzerland North (not North Europe or Sweden Central). Poland Central was picked: all three services are available there (Norway East has no B1ms database for this subscription), and Postgres and Container Apps cost the least there. To see your own list:
+
+```bash
+az policy assignment list --subscription <id> --query "[].parameters.listOfAllowedLocations.value" -o tsv
+```
+
+**Right subscription, always.** The provider is pinned to `subscription_id` from `terraform.tfvars`, which wins over the Azure CLI's default. On top of that, plan and apply stop with an error if that subscription isn't named "Azure for Students" (`subscription_name`), so a mix-up with another subscription (e.g. a school one) can't create anything there.
 
 The first `apply` needs the app's Docker image to exist on ghcr.io, which the deploy workflow pushes. After that, GitHub Actions deploys new images and Terraform leaves the image alone.
 
