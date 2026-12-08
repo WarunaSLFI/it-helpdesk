@@ -13,7 +13,7 @@ The Railway deployment is separate and unchanged. Azure is a second place the sa
 | PostgreSQL flexible server, B1ms, 32 GB | `database.tf` | The database. Smallest size: 1 vCPU, 2 GB RAM. | Free for 12 months on Azure for Students (750 h/month), then ≈ $15 compute + ≈ $4 storage |
 | Database `helpdesk` + firewall rule | `database.tf` | The database inside the server, and a rule that lets only Azure services connect. | Free |
 | Service Bus namespace (Basic) + queue `ticket-notifications` | `messaging.tf` | The queue between the API and the email worker. 5 tries, then the dead-letter queue. | $0.05 per million operations ≈ $0.01 |
-| Container Apps environment | `app.tf` | The place container apps run in. Consumption plan, no fixed price. | Free |
+| Container Apps environment `cae-helpdesk-std` | `app.tf` | The place container apps run in. Standard mode with the serverless Consumption profile, no fixed price. | Free |
 | Container app `ca-helpdesk` | `app.tf` | The app itself (API + Angular), same Docker image as Railway. 0.25 vCPU, 0.5 GB, sleeps when idle, max 1 copy. | Free within the monthly grant (≈ 200 active hours); always on ≈ $14 |
 | 2 role assignments | `messaging.tf` | Let the app's own identity send to and read from the queue. No passwords or keys. | Free |
 | Managed identity `id-helpdesk-github-deploy` + federated credential | `github.tf` | The identity GitHub Actions signs in as, with OIDC: Azure trusts GitHub's short-lived token for this repo's `production` environment. No password is stored anywhere. | Free |
@@ -33,6 +33,7 @@ On Azure for Students, Azure stops everything by itself when the $100 credit run
 - **OIDC with a managed identity for GitHub Actions**, not a stored secret or an Entra ID app registration. A client secret would be a long-lived password in GitHub. An app registration would live in the account's directory, which here belongs to the university; a user-assigned identity lives in our own resource group.
 - **Managed identity for Service Bus.** Key-based access is switched off on the namespace, so there is no connection string to leak.
 - **Database on a public endpoint, Azure services only.** Protected by the firewall rule, TLS and a 32-character generated password. A private network (VNet + private DNS) is safer but more setup and a little cost; worth it for a real company, not for this demo.
+- **Container Apps environment created with `azapi`, in standard mode.** Created without a mode, Azure made the environment "Express", which doesn't support system-assigned managed identities: deploys were rejected and the app couldn't reach Service Bus. The azurerm provider has no setting for the mode, so the environment uses Microsoft's `azapi` provider with `environmentMode = "WorkloadProfiles"` and the serverless Consumption profile.
 - **State stored locally** (gitignored, because it holds the database password). For a team it would live in an Azure Storage account so everyone shares one state and runs can't overlap.
 
 ## How to use it

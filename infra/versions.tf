@@ -6,6 +6,10 @@ terraform {
       source  = "hashicorp/azurerm"
       version = "~> 4.0"
     }
+    azapi = {
+      source  = "Azure/azapi"
+      version = "~> 2.0"
+    }
     random = {
       source  = "hashicorp/random"
       version = "~> 3.6"
@@ -30,4 +34,10 @@ provider "azurerm" {
     "Microsoft.ServiceBus",
     "Microsoft.Consumption",
   ]
+}
+
+# Microsoft's provider for the plain Azure Resource Manager API. Used where azurerm has no setting
+# yet, such as the Container Apps environment mode.
+provider "azapi" {
+  subscription_id = var.subscription_id
 }
