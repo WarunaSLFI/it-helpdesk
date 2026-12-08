@@ -1,4 +1,5 @@
 using Helpdesk.Api.Domain;
+using Helpdesk.Api.Messaging.Outbox;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,6 +14,9 @@ public class HelpdeskDb(DbContextOptions<HelpdeskDb> options) : DbContext(option
     public DbSet<Ticket> Tickets => Set<Ticket>();
     public DbSet<Comment> Comments => Set<Comment>();
     public DbSet<TicketEvent> TicketEvents => Set<TicketEvent>();
+
+    /// <summary>Messages waiting to be put on the queue (the transactional outbox).</summary>
+    public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
     /// <summary>Keys that sign the login cookie. Stored here so logins survive restarts and redeploys.</summary>
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
@@ -56,6 +60,16 @@ public class HelpdeskDb(DbContextOptions<HelpdeskDb> options) : DbContext(option
             e.Property(x => x.NewValue).HasMaxLength(100);
             e.HasOne<Ticket>().WithMany(t => t.Events).HasForeignKey(x => x.TicketId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.Actor).WithMany().HasForeignKey(x => x.ActorId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<OutboxMessage>(e =>
+        {
+            e.Property(m => m.Type).HasMaxLength(100);
+            e.Property(m => m.Payload).HasColumnType("jsonb");
+            e.Property(m => m.RequestId).HasMaxLength(100);
+            e.Property(m => m.LastError).HasMaxLength(2000);
+            // The dispatcher only looks at rows not sent yet, so the index only holds those and stays small.
+            e.HasIndex(m => m.NextAttemptAt).HasFilter("\"SentAt\" IS NULL");
         });
     }
 }

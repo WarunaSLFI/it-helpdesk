@@ -3,6 +3,7 @@ using System.Threading.RateLimiting;
 using Helpdesk.Api.Data;
 using Helpdesk.Api.Domain;
 using Helpdesk.Api.Endpoints;
+using Helpdesk.Api.Messaging;
 using Helpdesk.Api.Observability;
 using Helpdesk.Api.OpenApi;
 using Helpdesk.Api.Realtime;
@@ -66,6 +67,9 @@ builder.Services.AddAuthorizationBuilder()
 // Live updates: browsers get a small "ticket changed" message over a WebSocket.
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<TicketNotifier>();
+
+// Ticket emails go through a queue and are sent by a background worker (see Messaging/).
+builder.Services.AddMessaging(builder.Configuration);
 
 // Slow down password guessing: limited auth requests per IP per minute.
 var authPerMinute = builder.Configuration.GetValue("RateLimit:AuthPerMinute", 20);

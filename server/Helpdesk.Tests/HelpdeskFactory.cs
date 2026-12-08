@@ -15,7 +15,18 @@ namespace Helpdesk.Tests;
 /// </summary>
 public class HelpdeskFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
-    private readonly string _connectionString =
+    private readonly string _connectionString;
+
+    public HelpdeskFactory() : this(NewDatabaseConnectionString()) { }
+
+    /// <summary>An app on a given database, e.g. a second app on the same database to simulate a restart.</summary>
+    protected HelpdeskFactory(string connectionString) => _connectionString = connectionString;
+
+    /// <summary>False keeps the database after the app stops, so another app can carry on with it.</summary>
+    protected virtual bool DropDatabaseOnDispose => true;
+
+    /// <summary>A connection string for a database that doesn't exist yet (the app creates it on start).</summary>
+    public static string NewDatabaseConnectionString() =>
         (Environment.GetEnvironmentVariable("TEST_DATABASE_URL")
          ?? "Host=localhost;Port=5435;Username=postgres;Password=postgres")
         + $";Database=helpdesk_test_{Guid.NewGuid():N}";
@@ -56,10 +67,15 @@ public class HelpdeskFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     public new async Task DisposeAsync()
     {
-        await using (var scope = Services.CreateAsyncScope())
-        {
-            await scope.ServiceProvider.GetRequiredService<HelpdeskDb>().Database.EnsureDeletedAsync();
-        }
+        // Stop the app first, so its background services are no longer using the database.
         await base.DisposeAsync();
+        if (DropDatabaseOnDispose) await DropDatabase(_connectionString);
+    }
+
+    public static async Task DropDatabase(string connectionString)
+    {
+        var options = new DbContextOptionsBuilder<HelpdeskDb>().UseNpgsql(connectionString).Options;
+        await using var db = new HelpdeskDb(options);
+        await db.Database.EnsureDeletedAsync();
     }
 }
