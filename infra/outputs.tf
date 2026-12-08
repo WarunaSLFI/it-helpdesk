@@ -19,3 +19,12 @@ output "servicebus_namespace" {
 output "database_host" {
   value = azurerm_postgresql_flexible_server.main.fqdn
 }
+
+# For the GitHub environment's secrets (AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID).
+output "github_deploy_client_id" {
+  value = azurerm_user_assigned_identity.github_deploy.client_id
+}
+
+output "tenant_id" {
+  value = azurerm_user_assigned_identity.github_deploy.tenant_id
+}
