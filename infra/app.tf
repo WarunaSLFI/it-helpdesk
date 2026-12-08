@@ -1,29 +1,59 @@
-# The "cluster" the app runs in. Consumption only: no fixed cost, pay per second while running.
-resource "azurerm_container_app_environment" "main" {
-  name                       = "cae-${var.name}"
-  resource_group_name        = azurerm_resource_group.main.name
-  location                   = azurerm_resource_group.main.location
-  log_analytics_workspace_id = azurerm_log_analytics_workspace.main.id
-  tags                       = local.tags
+# The "cluster" the app runs in, created with azapi so its mode can be set explicitly.
+#
+# Without a mode, Azure created this environment in "Express" mode, which doesn't support
+# system-assigned managed identities: deploys were rejected and the app couldn't sign in to
+# Service Bus. "WorkloadProfiles" is the standard mode, with the serverless Consumption profile
+# (billed per second, scales to zero, same free monthly grant).
+resource "azapi_resource" "container_app_env" {
+  type      = "Microsoft.App/managedEnvironments@2026-07-01"
+  name      = "cae-${var.name}-std"
+  parent_id = azurerm_resource_group.main.id
+  location  = azurerm_resource_group.main.location
+  tags      = local.tags
 
-  # Azure adds this serverless profile to every new environment; declared so Terraform doesn't try to remove it.
-  workload_profile {
-    name                  = "Consumption"
-    workload_profile_type = "Consumption"
+  body = {
+    properties = {
+      environmentMode = "WorkloadProfiles"
+      workloadProfiles = [
+        {
+          name                = "Consumption"
+          workloadProfileType = "Consumption"
+        }
+      ]
+      appLogsConfiguration = {
+        destination = "log-analytics"
+        logAnalyticsConfiguration = {
+          customerId = azurerm_log_analytics_workspace.main.workspace_id
+        }
+      }
+    }
   }
+
+  # The workspace key is a secret: kept out of plan output.
+  sensitive_body = {
+    properties = {
+      appLogsConfiguration = {
+        logAnalyticsConfiguration = {
+          sharedKey = azurerm_log_analytics_workspace.main.primary_shared_key
+        }
+      }
+    }
+  }
+
+  response_export_values = ["properties.defaultDomain"]
 }
 
 locals {
   app_name = "ca-${var.name}"
   # Known before the app exists, so the app can put its own address in email links.
-  app_url = "https://${local.app_name}.${azurerm_container_app_environment.main.default_domain}"
+  app_url = "https://${local.app_name}.${azapi_resource.container_app_env.output.properties.defaultDomain}"
 }
 
 # The app itself: the same Docker image as on Railway (API + Angular files).
 resource "azurerm_container_app" "app" {
   name                         = local.app_name
   resource_group_name          = azurerm_resource_group.main.name
-  container_app_environment_id = azurerm_container_app_environment.main.id
+  container_app_environment_id = azapi_resource.container_app_env.id
   revision_mode                = "Single"
   workload_profile_name        = "Consumption" # serverless: billed per second, scales to zero
   tags                         = local.tags
