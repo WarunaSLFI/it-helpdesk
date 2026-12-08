@@ -26,29 +26,26 @@ public sealed class InMemoryQueue(IOptions<MessagingOptions> options, ILogger<In
     {
         await foreach (var received in _channel.Reader.ReadAllAsync(ct))
         {
+            MessageOutcome outcome;
             try
             {
-                await handler(received, ct);
+                outcome = await MessageOutcome.RunAsync(handler, received, _options.MaxDeliveryCount, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 return;
             }
-            catch (PermanentMessageFailure ex)
-            {
-                DeadLetter(received, ex.Message);
-            }
-            catch (Exception ex)
-            {
-                if (received.DeliveryCount >= _options.MaxDeliveryCount)
-                {
-                    DeadLetter(received, $"Failed {received.DeliveryCount} times. Last error: {ex.GetType().Name}: {ex.Message}");
-                    continue;
-                }
 
-                logger.LogWarning(ex, "Message {MessageId} failed on try {DeliveryCount}, trying again in {RetryDelay}",
-                    received.Message.MessageId, received.DeliveryCount, _options.RetryDelay);
-                _ = RetryLater(received with { DeliveryCount = received.DeliveryCount + 1 }, ct);
+            switch (outcome)
+            {
+                case MessageOutcome.DeadLetter dead:
+                    DeadLetter(received, dead.Reason);
+                    break;
+                case MessageOutcome.Retry retry:
+                    logger.LogWarning(retry.Error, "Message {MessageId} failed on try {DeliveryCount}, trying again in {RetryDelay}",
+                        received.Message.MessageId, received.DeliveryCount, _options.RetryDelay);
+                    _ = RetryLater(received with { DeliveryCount = received.DeliveryCount + 1 }, ct);
+                    break;
             }
         }
     }
