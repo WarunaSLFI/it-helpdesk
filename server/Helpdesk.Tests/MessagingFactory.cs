@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Helpdesk.Api.Messaging.Email;
+using Helpdesk.Api.Messaging.Queue;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,6 +26,22 @@ public class FakeEmailSender : IEmailSender
     }
 }
 
+/// <summary>The real in-memory queue, wrapped so tests can see what was sent and make sending fail.</summary>
+public class RecordingQueue(InMemoryQueue inner) : IMessageQueue
+{
+    public ConcurrentQueue<QueueMessage> Sent { get; } = new();
+
+    /// <summary>When set, every send throws this, like an unreachable Service Bus.</summary>
+    public Exception? FailWith { get; set; }
+
+    public async Task SendAsync(QueueMessage message, CancellationToken ct = default)
+    {
+        if (FailWith is not null) throw FailWith;
+        await inner.SendAsync(message, ct);
+        Sent.Enqueue(message);
+    }
+}
+
 /// <summary>
 /// The app with a fake email sender. The background services (outbox dispatcher, email worker) are off,
 /// so each test drives them step by step and nothing happens behind its back.
@@ -38,8 +55,15 @@ public class MessagingFactory : HelpdeskFactory
         base.ConfigureWebHost(builder);
         builder.UseSetting("Messaging:BackgroundServices", "false");
         builder.UseSetting("Email:AppUrl", "https://helpdesk.example");
-        builder.ConfigureTestServices(services => services.Replace(ServiceDescriptor.Singleton<IEmailSender>(Emails)));
+        builder.ConfigureTestServices(services =>
+        {
+            services.Replace(ServiceDescriptor.Singleton<IEmailSender>(Emails));
+            services.AddSingleton<RecordingQueue>();
+            services.Replace(ServiceDescriptor.Singleton<IMessageQueue>(sp => sp.GetRequiredService<RecordingQueue>()));
+        });
     }
+
+    public RecordingQueue Queue => Services.GetRequiredService<RecordingQueue>();
 
     public static async Task<int> CreateTicket(HttpClient browser, string title = "Laptop does not start")
     {
