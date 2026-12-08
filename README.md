@@ -8,6 +8,8 @@ A ticket system for IT support. Users report problems, support agents pick them 
 
 **[Try the live demo](https://it-helpdesk-production-f4fedb16.up.railway.app)** · one-click demo accounts for a **user**, a **support agent** and an **admin**. It sleeps when idle, so the first load can take a few seconds.
 
+**[Azure deployment](https://ca-helpdesk.wittytree-a816fb6f.polandcentral.azurecontainerapps.io)** · the same app on Azure Container Apps, with PostgreSQL and Service Bus, set up with Terraform and deployed by GitHub Actions ([how](#cloud-deployment)). It scales to zero when idle, so the first load can take up to a minute.
+
 **[API docs](https://it-helpdesk-production-f4fedb16.up.railway.app/docs)** · every endpoint with who can call it, request and response types, and a "try it" button (sign in with `POST /api/auth/demo` first). The raw OpenAPI document is at [`/openapi/v1.json`](https://it-helpdesk-production-f4fedb16.up.railway.app/openapi/v1.json).
 
 > Tip: open the demo in two windows, sign in as the user in one and the agent in the other, and watch tickets, replies and status changes appear without a reload.
@@ -113,11 +115,11 @@ They all run in GitHub Actions on every push. The end-to-end job starts the real
 The app runs in two places from the same Docker image:
 
 - **Railway:** the original demo. Railway builds the image from the repository.
-- **Azure (Poland Central):** set up with Terraform in [`infra/`](infra/README.md): Container Apps, PostgreSQL flexible server, Service Bus for the email queue, Log Analytics, and a $10 budget alert. Expected cost: about $0 a month on Azure for Students.
+- **[Azure (Poland Central)](https://ca-helpdesk.wittytree-a816fb6f.polandcentral.azurecontainerapps.io):** set up with Terraform in [`infra/`](infra/README.md): Container Apps, PostgreSQL flexible server, Service Bus for the email queue, Log Analytics, and a $10 budget alert. Expected cost: about $0 a month on Azure for Students.
 
 On every push to `main`, once all tests pass, GitHub Actions pushes the image to `ghcr.io` and rolls it out to Azure. It signs in with **OIDC**: Azure trusts GitHub's short-lived token for this repository's `production` environment, so no password or key is stored in GitHub. After the rollout, a smoke test checks `/api/health` and that a signed-in browser is offered WebSockets for live updates.
 
-On Azure the email queue is **Service Bus** instead of the in-memory queue, so waiting messages survive restarts and scale-to-zero. The app reaches it with its own managed identity, and key-based access is switched off. The same end-to-end tests can run against the deployed app with `E2E_BASE_URL=<url> npx playwright test`.
+On Azure the email queue is **Service Bus** instead of the in-memory queue, so waiting messages survive restarts and scale-to-zero. The app reaches it with its own managed identity, and key-based access is switched off. The same end-to-end tests can run against the deployed app with `E2E_BASE_URL=<url> npx playwright test`. Against Azure they all pass, including the two-browser live-update test, with every browser connected over WebSockets.
 
 ## Run locally
 
