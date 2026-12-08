@@ -1,6 +1,8 @@
 using System.Security.Claims;
 using Helpdesk.Api.Data;
 using Helpdesk.Api.Domain;
+using Helpdesk.Api.Messaging;
+using Helpdesk.Api.Messaging.Outbox;
 using Helpdesk.Api.Realtime;
 using Microsoft.EntityFrameworkCore;
 
@@ -85,7 +87,7 @@ public static class TicketEndpoints
             "At most 200 tickets.")
         .Produces<List<TicketSummaryDto>>();
 
-        tickets.MapPost("", async (CreateTicketRequest req, HelpdeskDb db, ClaimsPrincipal me, TicketNotifier notify) =>
+        tickets.MapPost("", async (CreateTicketRequest req, HelpdeskDb db, ClaimsPrincipal me, TicketNotifier notify, TicketOutbox outbox) =>
         {
             var title = req.Title?.Trim() ?? "";
             var description = req.Description?.Trim() ?? "";
@@ -109,7 +111,7 @@ public static class TicketEndpoints
                 DueAt = Sla.DueAt(now, req.Priority),
             };
             db.Tickets.Add(ticket);
-            await db.SaveChangesAsync();
+            await outbox.SaveChangesAsync(() => [new(ticket.Id, TicketNotificationType.Created, ticket.CreatedById)]);
             await notify.TicketChanged(ticket.Id, ticket.CreatedById);
             return Results.Created($"/api/tickets/{ticket.Id}", new TicketCreatedDto(ticket.Id));
         })
@@ -128,7 +130,7 @@ public static class TicketEndpoints
         .Produces<TicketDetailDto>()
         .Produces(StatusCodes.Status404NotFound);
 
-        tickets.MapPatch("/{id:int}", async (int id, UpdateTicketRequest req, HelpdeskDb db, ClaimsPrincipal me, TicketNotifier notify) =>
+        tickets.MapPatch("/{id:int}", async (int id, UpdateTicketRequest req, HelpdeskDb db, ClaimsPrincipal me, TicketNotifier notify, TicketOutbox outbox) =>
         {
             var ticket = await LoadVisible(db, me, id, tracking: true);
             if (ticket is null) return Results.NotFound();
@@ -151,8 +153,10 @@ public static class TicketEndpoints
                     Actor = actor, Field = field, OldValue = oldValue?.ToString(), NewValue = newValue?.ToString(), CreatedAt = now,
                 });
 
+            var statusChanged = false;
             if (req.Status is { } status && status != ticket.Status)
             {
+                statusChanged = true;
                 Log("Status", ticket.Status, status);
                 if (Sla.IsDone(status) && !Sla.IsDone(ticket.Status)) ticket.ResolvedAt = now;
                 if (!Sla.IsDone(status)) ticket.ResolvedAt = null;
@@ -182,7 +186,10 @@ public static class TicketEndpoints
             }
 
             ticket.UpdatedAt = now;
-            await db.SaveChangesAsync();
+            // Only a status change sends an email; priority and assignee changes don't.
+            await outbox.SaveChangesAsync(() => statusChanged
+                ? [new(ticket.Id, TicketNotificationType.StatusChanged, actor.Id)]
+                : []);
             await notify.TicketChanged(ticket.Id, ticket.CreatedById);
             return Results.Ok(ToDetail(ticket, staff));
         })
@@ -195,7 +202,7 @@ public static class TicketEndpoints
         .Produces(StatusCodes.Status403Forbidden)
         .Produces(StatusCodes.Status404NotFound);
 
-        tickets.MapPost("/{id:int}/comments", async (int id, CreateCommentRequest req, HelpdeskDb db, ClaimsPrincipal me, TicketNotifier notify) =>
+        tickets.MapPost("/{id:int}/comments", async (int id, CreateCommentRequest req, HelpdeskDb db, ClaimsPrincipal me, TicketNotifier notify, TicketOutbox outbox) =>
         {
             var ticket = await LoadVisible(db, me, id, tracking: true);
             if (ticket is null) return Results.NotFound();
@@ -209,7 +216,8 @@ public static class TicketEndpoints
 
             var now = DateTime.UtcNow;
             var author = await db.Users.SingleAsync(u => u.Id == me.UserId());
-            ticket.Comments.Add(new Comment { Author = author, Body = body, IsInternal = req.IsInternal, CreatedAt = now });
+            var comment = new Comment { Author = author, Body = body, IsInternal = req.IsInternal, CreatedAt = now };
+            ticket.Comments.Add(comment);
 
             // When support is waiting for the user and the user replies, the ticket goes back to work.
             if (!staff && ticket.Status == TicketStatus.Waiting)
@@ -223,7 +231,10 @@ public static class TicketEndpoints
             }
 
             ticket.UpdatedAt = now;
-            await db.SaveChangesAsync();
+            // Internal notes are for staff only and never send an email.
+            await outbox.SaveChangesAsync(() => req.IsInternal
+                ? []
+                : [new(ticket.Id, TicketNotificationType.Replied, author.Id, comment.Id)]);
             // The owner can't see internal notes, so they aren't told about them.
             await notify.TicketChanged(ticket.Id, ticket.CreatedById, staffOnly: req.IsInternal);
             return Results.Created($"/api/tickets/{id}", ToDetail(ticket, staff));

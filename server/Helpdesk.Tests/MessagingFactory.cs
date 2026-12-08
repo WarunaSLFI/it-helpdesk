@@ -43,17 +43,25 @@ public class RecordingQueue(InMemoryQueue inner) : IMessageQueue
 }
 
 /// <summary>
-/// The app with a fake email sender. The background services (outbox dispatcher, email worker) are off,
-/// so each test drives them step by step and nothing happens behind its back.
+/// The app with a fake email sender. By default the background services (outbox dispatcher, email worker)
+/// are off, so each test drives them step by step and nothing happens behind its back.
 /// </summary>
 public class MessagingFactory : HelpdeskFactory
 {
+    private readonly bool _backgroundServices;
+
+    public MessagingFactory() { }
+
+    protected MessagingFactory(string connectionString, bool backgroundServices) : base(connectionString) =>
+        _backgroundServices = backgroundServices;
+
     public FakeEmailSender Emails { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         base.ConfigureWebHost(builder);
-        builder.UseSetting("Messaging:BackgroundServices", "false");
+        builder.UseSetting("Messaging:BackgroundServices", _backgroundServices.ToString());
+        builder.UseSetting("Messaging:RetryDelay", "00:00:00.050");
         builder.UseSetting("Email:AppUrl", "https://helpdesk.example");
         builder.ConfigureTestServices(services =>
         {
