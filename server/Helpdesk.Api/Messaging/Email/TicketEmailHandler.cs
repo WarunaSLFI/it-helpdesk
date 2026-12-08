@@ -10,12 +10,8 @@ public class TicketEmailHandler(IServiceScopeFactory scopes, ILogger<TicketEmail
     {
         var message = received.Message;
         // The request id of the API call that caused this, so its log lines can be found together.
-        using var _ = logger.BeginScope(new Dictionary<string, object?>
-        {
-            ["RequestId"] = message.CorrelationId,
-            ["MessageId"] = message.MessageId,
-            ["DeliveryCount"] = received.DeliveryCount,
-        });
+        using var _ = logger.BeginScope("Request {RequestId}, message {MessageId}, try {DeliveryCount}",
+            message.CorrelationId, message.MessageId, received.DeliveryCount);
 
         if (message.Type != TicketNotification.MessageType)
             throw new PermanentMessageFailure($"Unknown message type '{message.Type}'.");

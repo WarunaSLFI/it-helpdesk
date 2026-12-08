@@ -36,7 +36,7 @@ public class OutboxPublisher(
         var sent = 0;
         foreach (var row in batch)
         {
-            using var _ = logger.BeginScope(new Dictionary<string, object?> { ["RequestId"] = row.RequestId, ["OutboxId"] = row.Id });
+            using var _ = logger.BeginScope("Request {RequestId}, outbox message {OutboxId}", row.RequestId, row.Id);
             try
             {
                 await queue.SendAsync(new QueueMessage(row.Id.ToString(), row.Type, row.Payload, row.RequestId), ct);
