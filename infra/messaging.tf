@@ -24,3 +24,16 @@ resource "azurerm_servicebus_queue" "ticket_notifications" {
   default_message_ttl                  = "P14D"
   dead_lettering_on_message_expiration = true
 }
+
+# The app may send to and receive from this one queue, and nothing else.
+resource "azurerm_role_assignment" "app_sends" {
+  scope                = azurerm_servicebus_queue.ticket_notifications.id
+  role_definition_name = "Azure Service Bus Data Sender"
+  principal_id         = azurerm_container_app.app.identity[0].principal_id
+}
+
+resource "azurerm_role_assignment" "app_receives" {
+  scope                = azurerm_servicebus_queue.ticket_notifications.id
+  role_definition_name = "Azure Service Bus Data Receiver"
+  principal_id         = azurerm_container_app.app.identity[0].principal_id
+}
