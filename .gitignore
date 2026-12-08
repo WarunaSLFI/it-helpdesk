@@ -504,3 +504,6 @@ infra/.terraform/
 *.tfplan
 crash.log
 crash.*.log
+
+# Terraform override files (local experiments)
+*_override.tf

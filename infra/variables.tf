@@ -3,6 +3,12 @@ variable "subscription_id" {
   type        = string
 }
 
+variable "subscription_name" {
+  description = "Safety check: plan and apply stop if the subscription above has a different name, so nothing lands in the wrong one."
+  type        = string
+  default     = "Azure for Students"
+}
+
 variable "location" {
   description = "Azure region. Azure for Students only allows a few regions per subscription; North Europe is the first choice, Sweden Central the fallback."
   type        = string
