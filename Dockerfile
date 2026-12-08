@@ -16,6 +16,9 @@ RUN dotnet publish server/Helpdesk.Api -c Release -o /app --no-restore
 
 # 3) One small runtime image: the API serves the Angular files from wwwroot
 FROM mcr.microsoft.com/dotnet/aspnet:11.0
+# Links the image on ghcr.io to this repository (and its public visibility).
+LABEL org.opencontainers.image.source="https://github.com/WarunaSLFI/it-helpdesk"
+LABEL org.opencontainers.image.description="IT Helpdesk: ASP.NET Core API serving the Angular app"
 WORKDIR /app
 COPY --from=server /app ./
 COPY --from=client /client/dist/client/browser ./wwwroot

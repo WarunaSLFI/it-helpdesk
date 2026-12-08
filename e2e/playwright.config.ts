@@ -3,10 +3,14 @@ import path from 'node:path';
 
 const port = 5080;
 const ci = !!process.env.CI;
+// Set to test an app that is already running somewhere, e.g. the Azure deployment:
+// E2E_BASE_URL=https://ca-helpdesk.<env>.polandcentral.azurecontainerapps.io npx playwright test
+const deployedUrl = process.env.E2E_BASE_URL;
 
 /**
  * Runs the real app: the ASP.NET Core API serving the built Angular files, on a real PostgreSQL database.
  * Build the client first (`npm run build` in ../client), then `npm test` here.
+ * With E2E_BASE_URL set, the same tests run against that deployed app instead, and nothing is started locally.
  */
 export default defineConfig({
   testDir: './tests',
@@ -18,7 +22,7 @@ export default defineConfig({
   timeout: 30_000,
   expect: { timeout: 7_000 },
   use: {
-    baseURL: `http://localhost:${port}`,
+    baseURL: deployedUrl ?? `http://localhost:${port}`,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
@@ -32,7 +36,7 @@ export default defineConfig({
       },
     },
   ],
-  webServer: {
+  webServer: deployedUrl ? undefined : {
     command: `dotnet run --project ../server/Helpdesk.Api --urls http://localhost:${port}`,
     url: `http://localhost:${port}/api/health`,
     reuseExistingServer: !ci,

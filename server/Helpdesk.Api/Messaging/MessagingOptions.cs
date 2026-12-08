@@ -20,6 +20,17 @@ public class MessagingOptions
     /// <summary>How many times a message is handled before it goes to the dead-letter queue.</summary>
     public int MaxDeliveryCount { get; set; } = 5;
 
-    /// <summary>Wait before a failed message is tried again (in-memory queue).</summary>
+    /// <summary>Wait before a failed message is tried again.</summary>
     public TimeSpan RetryDelay { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>Azure Service Bus. When <see cref="ServiceBusSettings.Namespace"/> is empty, the in-memory queue is used.</summary>
+    public ServiceBusSettings ServiceBus { get; set; } = new();
+}
+
+public class ServiceBusSettings
+{
+    /// <summary>e.g. sb-helpdesk-abc12.servicebus.windows.net. No key or connection string: the app signs in with its Azure identity.</summary>
+    public string? Namespace { get; set; }
+
+    public string QueueName { get; set; } = "ticket-notifications";
 }

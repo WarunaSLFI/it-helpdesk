@@ -58,3 +58,15 @@ variable "budget_start_date" {
     error_message = "Use the first day of a month, like 2026-12-01."
   }
 }
+
+variable "github_repository" {
+  description = "owner/name of the GitHub repository allowed to deploy."
+  type        = string
+  default     = "WarunaSLFI/it-helpdesk"
+}
+
+variable "github_environment" {
+  description = "GitHub environment the deploy job runs in. Only that environment's runs may sign in to Azure."
+  type        = string
+  default     = "production"
+}

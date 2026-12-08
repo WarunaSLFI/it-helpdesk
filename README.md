@@ -52,7 +52,7 @@ flowchart LR
     Endpoints["Endpoints/<br/>auth, tickets, stats, reports"] --> Domain["Domain/<br/>entities, SLA rules"]
     Endpoints --> Hub["Realtime/<br/>TicketHub + notifier"]
     Endpoints --> Data["Data/<br/>EF Core, migrations, seed"]
-    Dispatcher["Messaging/Outbox<br/>dispatcher"] --> Queue[["Queue<br/>in-memory (Azure Service Bus later)"]]
+    Dispatcher["Messaging/Outbox<br/>dispatcher"] --> Queue[["Queue<br/>in-memory or Azure Service Bus"]]
     Queue --> Worker["Messaging/Email<br/>worker"]
   end
 
@@ -108,6 +108,17 @@ flowchart LR
 
 They all run in GitHub Actions on every push. The end-to-end job starts the real API serving the built Angular app on a PostgreSQL service container.
 
+## Cloud deployment
+
+The app runs in two places from the same Docker image:
+
+- **Railway:** the original demo. Railway builds the image from the repository.
+- **Azure (Poland Central):** set up with Terraform in [`infra/`](infra/README.md): Container Apps, PostgreSQL flexible server, Service Bus for the email queue, Log Analytics, and a $10 budget alert. Expected cost: about $0 a month on Azure for Students.
+
+On every push to `main`, once all tests pass, GitHub Actions pushes the image to `ghcr.io` and rolls it out to Azure. It signs in with **OIDC**: Azure trusts GitHub's short-lived token for this repository's `production` environment, so no password or key is stored in GitHub. After the rollout, a smoke test checks `/api/health` and that a signed-in browser is offered WebSockets for live updates.
+
+On Azure the email queue is **Service Bus** instead of the in-memory queue, so waiting messages survive restarts and scale-to-zero. The app reaches it with its own managed identity, and key-based access is switched off. The same end-to-end tests can run against the deployed app with `E2E_BASE_URL=<url> npx playwright test`.
+
 ## Run locally
 
 Requirements: .NET 11 SDK, Node.js 22, Docker.
@@ -127,6 +138,7 @@ Optional settings (environment variables, `__` stands for a section):
 | `Email__AppUrl` | empty | Public address of the app, for the "open the ticket" link in emails |
 | `Messaging__MaxDeliveryCount` | `5` | Tries before a message goes to the dead-letter queue |
 | `Messaging__OutboxPollInterval` | `00:00:10` | Safety-net check of the outbox (new rows are sent at once anyway) |
+| `Messaging__ServiceBus__Namespace` | empty | Use Azure Service Bus (e.g. `sb-helpdesk-xxxxx.servicebus.windows.net`) instead of the in-memory queue. Signs in with `DefaultAzureCredential` |
 
 Run the tests:
 
