@@ -494,3 +494,16 @@ client/.angular/
 # Local
 .DS_Store
 .env
+
+# Terraform: state holds secrets (database password), tfvars hold personal settings
+infra/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+*.tfplan
+crash.log
+crash.*.log
+
+# Terraform override files (local experiments)
+*_override.tf

@@ -4,7 +4,7 @@
 
 A ticket system for IT support. Users report problems, support agents pick them up, and every ticket has a deadline based on its priority (SLA). Changes show up **live** in every open browser, and staff get a **reports page** with SLA and workload charts.
 
-**Stack:** ASP.NET Core (.NET 11) · Angular 22 · PostgreSQL · SignalR · EF Core · xUnit · Playwright · Docker · GitHub Actions
+**Stack:** ASP.NET Core (.NET 11) · Angular 22 · PostgreSQL · SignalR · EF Core · xUnit · Playwright · Docker · GitHub Actions · Terraform (Azure)
 
 **[Try the live demo](https://it-helpdesk-production-f4fedb16.up.railway.app)** · one-click demo accounts for a **user**, a **support agent** and an **admin**. It sleeps when idle, so the first load can take a few seconds.
 
@@ -79,6 +79,7 @@ flowchart LR
 | `client/src/app/pages` | One standalone component per screen |
 | `client/src/app/charts` | Reusable SVG chart components |
 | `e2e/` | Playwright end-to-end tests |
+| `infra/` | Terraform for the Azure deployment: Container Apps, PostgreSQL, Service Bus, logs, budget alert ([what each part is and costs](infra/README.md)) |
 
 ## Design decisions
 

@@ -44,6 +44,22 @@ jobs:
       - run: npm ci
       - run: npx ng build
 
+  terraform:
+    name: Terraform checks
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.x
+      - run: terraform fmt -check -recursive
+      # No Azure login: checks the code and provider schemas only, nothing is read or created on Azure.
+      - run: terraform init -backend=false -lockfile=readonly
+      - run: terraform validate
+
   e2e:
     name: End-to-end tests
     runs-on: ubuntu-latest
