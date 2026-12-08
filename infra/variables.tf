@@ -59,10 +59,15 @@ variable "budget_start_date" {
   }
 }
 
-variable "github_repository" {
-  description = "owner/name of the GitHub repository allowed to deploy."
+variable "github_oidc_subject_prefix" {
+  description = <<-EOT
+    The start of the "sub" claim in this repository's GitHub OIDC tokens. This repository uses GitHub's
+    immutable format, which adds the owner and repository ids (a renamed or re-created repository with the
+    same name gets different ids, so it can't take over the trust). Read it with:
+    gh api repos/<owner>/<repo>/actions/oidc/customization/sub --jq .sub_claim_prefix
+  EOT
   type        = string
-  default     = "WarunaSLFI/it-helpdesk"
+  default     = "repo:WarunaSLFI@230442048/it-helpdesk@1481434254"
 }
 
 variable "github_environment" {

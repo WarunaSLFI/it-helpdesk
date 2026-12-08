@@ -1,6 +1,6 @@
 # How GitHub Actions deploys without any stored password (OIDC).
 #
-# GitHub gives each workflow run a short-lived signed token that says "this is repo X, environment Y".
+# GitHub gives each workflow run a short-lived signed token that says "this is repo X (id ...), environment Y".
 # Azure is told to trust exactly that token (the federated credential below) and lets it act as this identity.
 # Nothing long-lived is stored in GitHub: only the identity's ids, which are useless on their own.
 #
@@ -20,7 +20,7 @@ resource "azurerm_federated_identity_credential" "github_deploy" {
   parent_id           = azurerm_user_assigned_identity.github_deploy.id
   audience            = ["api://AzureADTokenExchange"]
   issuer              = "https://token.actions.githubusercontent.com"
-  subject             = "repo:${var.github_repository}:environment:${var.github_environment}"
+  subject             = "${var.github_oidc_subject_prefix}:environment:${var.github_environment}"
 }
 
 # Allowed to update container apps in this resource group (new image = new revision), and nothing else:

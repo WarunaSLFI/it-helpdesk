@@ -5,6 +5,12 @@ resource "azurerm_container_app_environment" "main" {
   location                   = azurerm_resource_group.main.location
   log_analytics_workspace_id = azurerm_log_analytics_workspace.main.id
   tags                       = local.tags
+
+  # Azure adds this serverless profile to every new environment; declared so Terraform doesn't try to remove it.
+  workload_profile {
+    name                  = "Consumption"
+    workload_profile_type = "Consumption"
+  }
 }
 
 locals {
@@ -19,6 +25,7 @@ resource "azurerm_container_app" "app" {
   resource_group_name          = azurerm_resource_group.main.name
   container_app_environment_id = azurerm_container_app_environment.main.id
   revision_mode                = "Single"
+  workload_profile_name        = "Consumption" # serverless: billed per second, scales to zero
   tags                         = local.tags
 
   # An identity for the app, used to reach Service Bus without any password.
@@ -34,7 +41,7 @@ resource "azurerm_container_app" "app" {
   ingress {
     external_enabled = true
     target_port      = 8080
-    transport        = "auto" # HTTP/1.1 and WebSockets (SignalR)
+    transport        = "http" # HTTP/1.1, which carries WebSockets (SignalR); Azure stores "auto" as this
     traffic_weight {
       latest_revision = true
       percentage      = 100
@@ -46,6 +53,12 @@ resource "azurerm_container_app" "app" {
     # so a second copy would miss updates without a backplane (Azure SignalR Service, ~$50/month).
     min_replicas = 0
     max_replicas = 1
+
+    # Wake up and add capacity by HTTP traffic (Azure's default rule, written out so the plan stays clean).
+    http_scale_rule {
+      name                = "http-scaler"
+      concurrent_requests = "10"
+    }
 
     container {
       name   = "app"
@@ -93,6 +106,15 @@ resource "azurerm_container_app" "app" {
 
   lifecycle {
     # GitHub Actions deploys new images; Terraform must not roll them back.
-    ignore_changes = [template[0].container[0].image]
+    ignore_changes = [
+      template[0].container[0].image,
+      # Values Azure fills in or reports differently from what the provider sends. They don't change behaviour,
+      # but without this every plan would show them as changes.
+      ingress[0].traffic_weight,
+      template[0].cooldown_period_in_seconds,
+      template[0].polling_interval_in_seconds,
+      template[0].container[0].liveness_probe[0].transport,
+      template[0].container[0].startup_probe[0].transport,
+    ]
   }
 }
