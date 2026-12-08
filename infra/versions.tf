@@ -1,0 +1,32 @@
+terraform {
+  required_version = ">= 1.9"
+
+  required_providers {
+    azurerm = {
+      source  = "hashicorp/azurerm"
+      version = "~> 4.0"
+    }
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.6"
+    }
+  }
+
+  # State is kept locally in infra/terraform.tfstate (gitignored, it holds the database password).
+  # For a team, move it to an Azure Storage account with a `backend "azurerm"` block.
+}
+
+provider "azurerm" {
+  features {}
+  subscription_id = var.subscription_id
+
+  # Only register the resource providers this project uses, not the long default list.
+  resource_provider_registrations = "none"
+  resource_providers_to_register = [
+    "Microsoft.App",
+    "Microsoft.OperationalInsights",
+    "Microsoft.DBforPostgreSQL",
+    "Microsoft.ServiceBus",
+    "Microsoft.Consumption",
+  ]
+}
