@@ -31,6 +31,7 @@ A ticket system for IT support. Users report problems, support agents pick them 
 - **Tickets** with category, priority and status (Open → In progress → Waiting for user → Resolved → Closed)
 - **SLA deadlines:** Urgent 4 h, High 8 h, Medium 24 h, Low 72 h. Overdue tickets are flagged in red.
 - **Live updates (SignalR):** new tickets, replies and status changes appear on their own. A dot in the top bar shows Live / Offline.
+- **Email notifications through a queue:** new tickets, replies and status changes send an email from a background worker, never inside the API request. A transactional outbox makes sure no email is lost, even if the app crashes.
 - **Reports for staff:** created vs resolved per day, SLA met overall and by priority, open tickets by category, and workload per agent with overdue flags. 7, 14 or 30 days, with a table view.
 - **Conversation** on each ticket, plus **internal notes** that only support staff can see
 - **History log** of every change (status, priority, assignee)
@@ -51,13 +52,18 @@ flowchart LR
     Endpoints["Endpoints/<br/>auth, tickets, stats, reports"] --> Domain["Domain/<br/>entities, SLA rules"]
     Endpoints --> Hub["Realtime/<br/>TicketHub + notifier"]
     Endpoints --> Data["Data/<br/>EF Core, migrations, seed"]
+    Dispatcher["Messaging/Outbox<br/>dispatcher"] --> Queue[["Queue<br/>in-memory (Azure Service Bus later)"]]
+    Queue --> Worker["Messaging/Email<br/>worker"]
   end
 
-  DB[("PostgreSQL")]
+  DB[("PostgreSQL<br/>tickets + outbox")]
 
   Core -- "REST + session cookie" --> Endpoints
   Hub -. "WebSocket: ticket #id changed" .-> Core
-  Data --> DB
+  Data -- "ticket change + outbox row<br/>in one transaction" --> DB
+  DB -. "unsent rows" .-> Dispatcher
+  Worker -- "reads the ticket" --> DB
+  Worker --> Mail["Email sender<br/>(logs only by default)"]
 ```
 
 | Folder | What it holds |
@@ -65,6 +71,7 @@ flowchart LR
 | `server/Helpdesk.Api/Domain` | Entities and the SLA rules (plain C#, no framework code) |
 | `server/Helpdesk.Api/Endpoints` | Minimal API endpoints: auth, tickets, stats, reports |
 | `server/Helpdesk.Api/Realtime` | SignalR hub and the notifier the endpoints call after a change |
+| `server/Helpdesk.Api/Messaging` | Ticket emails: outbox and dispatcher, queue (interface + in-memory), email worker and composer |
 | `server/Helpdesk.Api/OpenApi` | OpenAPI document setup: overview, session cookie, who can call each endpoint |
 | `server/Helpdesk.Api/Data` | DbContext, code-first migrations, demo data |
 | `server/Helpdesk.Tests` | Unit, API and real-time tests (each test class gets its own throw-away database) |
@@ -77,10 +84,13 @@ flowchart LR
 
 - **Live updates send an id, not data.** The hub only says "ticket #12 changed". The browser then reloads through the normal REST endpoint, so the same access rules decide what each person sees, and nothing private is pushed by accident. Internal notes are announced to staff only.
 - **Groups instead of per-ticket subscriptions.** Each connection joins either the `staff` group or its own `user-{id}` group when it connects. The server never has to track which page a browser has open.
+- **Why a queue for emails?** Sending an email means talking to an outside server that can be slow or down. If the API did it inside the request, a broken mail server would make creating a ticket slow or fail. Instead the API only records "ticket #12 was created" and answers at once. A background worker sends the email; if it fails, the message is tried again (5 times) and then moved to a dead-letter queue to be looked at, so one bad message never blocks the rest. Like the live updates, the message holds only ids, and the worker reads the current ticket from the database.
+- **A transactional outbox, so no email is lost.** Saving the ticket and then putting a message on the queue are two separate steps: a crash or a queue outage in between would lose the email. So the message is first saved in an `OutboxMessages` table in the *same database transaction* as the ticket change (both or neither). A background dispatcher moves waiting rows to the queue and marks them as sent, retrying with growing waits (2 s, 4 s, 8 s … up to 5 min) when the queue is down. Rows are locked with `FOR UPDATE SKIP LOCKED`, so two copies of the app never send the same row. The trade-off: delivery is *at least once*, so after a crash at exactly the wrong moment an email can arrive twice, but never zero times.
+- **Swappable queue and email sender.** The code only knows `IMessageQueue` / `IQueueConsumer` and `IEmailSender`. Locally, in tests and on Railway the queue is in memory and emails are only logged (with a masked address), so nothing needs Azure and no demo account gets real email.
 - **Reloads are debounced.** A burst of changes (for example an agent changing status and assignee) causes one reload, not several.
 - **Charts are plain SVG.** No chart library: two small Angular components, so the bundle stays small and the charts follow the app's own styles. Colors were checked for color-blind separation, values are written next to the bars, and the daily chart has a table view.
 - **Security by default.** Every ticket query is filtered by the signed-in user's role, other users' tickets return 404 (not 403) so ids don't leak, internal notes are removed from responses for non-staff, the session is an HttpOnly SameSite=Strict cookie, and logins are rate-limited.
-- **Logs you can follow.** Outside development, logs are JSON lines. Each API request writes one line (method, path, route, status, time, user id) and every line of a request shares its request id. The same id is in the `X-Request-Id` header and in every error response (`requestId`), so a user can quote it. Query strings, request bodies, emails and passwords are never logged.
+- **Logs you can follow.** Outside development, logs are JSON lines. Each API request writes one line (method, path, route, status, time, user id) and every line of a request shares its request id. The id is also saved on the outbox row and carried through the queue, so the worker's "email sent" line has the same request id as the API call that caused it. The same id is in the `X-Request-Id` header and in every error response (`requestId`), so a user can quote it. Query strings, request bodies, emails and passwords are never logged.
 - **Error tracking when it's switched on.** With `SENTRY_DSN` set, unhandled errors are sent to Sentry, tagged with the request id and without personal data. Without it, Sentry isn't started.
 
 ## Testing
@@ -92,9 +102,10 @@ flowchart LR
 | API docs | xUnit | The OpenAPI document lists every endpoint with a summary, typed responses and its access rule |
 | Logging | xUnit + in-memory logger | One log line per request with its request id, the id in error responses, a 500 logged with its request id, and no emails, passwords or search text in the logs |
 | Real-time | xUnit + SignalR client | Who receives which live event (staff, owner, other users, internal notes) |
+| Messaging | xUnit + fake email sender | Who gets which email; each endpoint writes the right outbox row (ids only, with the request id); a failed outbox insert rolls the ticket back; the dispatcher retries while the queue is down; retries and dead-lettering; a crash before publish (a new app on the same database still sends the email, once) |
 | End-to-end | Playwright | Two browsers (user and agent) going through the whole ticket lifecycle with live updates, plus the reports page |
 
-All three run in GitHub Actions on every push. The end-to-end job starts the real API serving the built Angular app on a PostgreSQL service container.
+They all run in GitHub Actions on every push. The end-to-end job starts the real API serving the built Angular app on a PostgreSQL service container.
 
 ## Run locally
 
@@ -107,6 +118,14 @@ cd client && npm install && npx ng serve      # http://localhost:4200 (proxies /
 ```
 
 The database tables and demo data (including two weeks of finished tickets for the reports) are created on first start.
+
+Optional settings (environment variables, `__` stands for a section):
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `Email__AppUrl` | empty | Public address of the app, for the "open the ticket" link in emails |
+| `Messaging__MaxDeliveryCount` | `5` | Tries before a message goes to the dead-letter queue |
+| `Messaging__OutboxPollInterval` | `00:00:10` | Safety-net check of the outbox (new rows are sent at once anyway) |
 
 Run the tests:
 
