@@ -1,3 +1,5 @@
+using Azure.Identity;
+using Azure.Messaging.ServiceBus;
 using Helpdesk.Api.Messaging.Email;
 using Helpdesk.Api.Messaging.Outbox;
 using Helpdesk.Api.Messaging.Queue;
@@ -19,10 +21,23 @@ public static class MessagingSetup
         services.AddSingleton<OutboxPublisher>();
         services.AddHostedService<OutboxDispatcher>();
 
-        // One in-memory queue that both sends and receives.
-        services.AddSingleton<InMemoryQueue>();
-        services.AddSingleton<IMessageQueue>(sp => sp.GetRequiredService<InMemoryQueue>());
-        services.AddSingleton<IQueueConsumer>(sp => sp.GetRequiredService<InMemoryQueue>());
+        // The queue: Azure Service Bus when a namespace is set (on Azure), otherwise in memory
+        // (locally, in tests and on Railway). Either way one object both sends and receives.
+        var serviceBus = config.GetSection($"{MessagingOptions.Section}:ServiceBus").Get<ServiceBusSettings>();
+        if (!string.IsNullOrWhiteSpace(serviceBus?.Namespace))
+        {
+            // DefaultAzureCredential: the managed identity on Azure, your `az login` on a laptop.
+            services.AddSingleton(_ => new ServiceBusClient(serviceBus.Namespace, new DefaultAzureCredential()));
+            services.AddSingleton<ServiceBusQueue>();
+            services.AddSingleton<IMessageQueue>(sp => sp.GetRequiredService<ServiceBusQueue>());
+            services.AddSingleton<IQueueConsumer>(sp => sp.GetRequiredService<ServiceBusQueue>());
+        }
+        else
+        {
+            services.AddSingleton<InMemoryQueue>();
+            services.AddSingleton<IMessageQueue>(sp => sp.GetRequiredService<InMemoryQueue>());
+            services.AddSingleton<IQueueConsumer>(sp => sp.GetRequiredService<InMemoryQueue>());
+        }
 
         services.AddSingleton<IEmailSender, LogEmailSender>();
         services.AddScoped<TicketEmailComposer>();
