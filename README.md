@@ -54,6 +54,52 @@ A ticket system for IT support. Users report problems, support agents pick them 
 
 ## Architecture
 
+### The big picture
+
+```mermaid
+flowchart LR
+  Dev(["git push to main"]) --> GHA
+
+  subgraph GHA["GitHub Actions"]
+    Tests["API, Angular, e2e<br/>and Terraform checks"] --> Image["Docker image<br/>to ghcr.io"]
+    Image --> Deploy["Deploy with OIDC<br/>+ smoke test"]
+  end
+
+  Browser["Angular app<br/>in the browser"]
+
+  subgraph Azure["Azure · Poland Central · made with Terraform"]
+    subgraph CA["Container Apps (0–1 copies)"]
+      API["ASP.NET Core API<br/>+ SignalR hub"]
+      Dispatcher["Outbox dispatcher"]
+      Worker["Email worker"]
+    end
+    PG[("PostgreSQL<br/>flexible server")]
+    SB[["Service Bus queue<br/>ticket-notifications"]]
+    Logs["Log Analytics"]
+  end
+
+  subgraph Railway["Railway · demo"]
+    RApp["Same Docker image<br/>in-memory queue"]
+    RDB[("PostgreSQL")]
+  end
+
+  Browser -- "REST + cookie" --> API
+  API -. "SignalR over WebSockets:<br/>ticket #id changed" .-> Browser
+  API -- "ticket change + outbox row<br/>in one transaction" --> PG
+  PG -. "unsent rows" .-> Dispatcher
+  Dispatcher -- "managed identity" --> SB
+  SB --> Worker
+  Worker -- "reads the ticket" --> PG
+  Worker --> Mail["Email sender<br/>(logs only for now)"]
+  CA -. "JSON logs" .-> Logs
+  Deploy -- "new image" --> CA
+  RApp --> RDB
+```
+
+The same Docker image runs in both places. On Railway the queue is in memory; on Azure it is Service Bus, so waiting messages survive a restart. The email sender only logs (with a masked address) in both places, so no demo account gets real email.
+
+### Inside the API
+
 ```mermaid
 flowchart LR
   subgraph Browser["Angular 22 · client/"]
