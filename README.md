@@ -6,11 +6,22 @@ A ticket system for IT support. Users report problems, support agents pick them 
 
 **Stack:** ASP.NET Core (.NET 11) · Angular 22 · PostgreSQL · SignalR · EF Core · xUnit · Playwright · Docker · GitHub Actions · Terraform (Azure)
 
-**[Try the live demo](https://it-helpdesk-production-f4fedb16.up.railway.app)** · one-click demo accounts for a **user**, a **support agent** and an **admin**. It sleeps when idle, so the first load can take a few seconds.
+## Highlights
 
-**[Azure deployment](https://ca-helpdesk.wittytree-a816fb6f.polandcentral.azurecontainerapps.io)** · the same app on Azure Container Apps, with PostgreSQL and Service Bus, set up with Terraform and deployed by GitHub Actions ([how](#cloud-deployment)). It scales to zero when idle, so the first load can take up to a minute.
+- **Backend:** ASP.NET Core minimal APIs on .NET 11, EF Core code-first migrations, PostgreSQL, role-based access (user, agent, admin)
+- **Frontend:** Angular 22 with standalone components, live updates over SignalR (WebSockets), charts in plain SVG
+- **Reliable emails:** a transactional outbox and a queue (Azure Service Bus on Azure), with retries and a dead-letter queue ([why](#why-a-queue-and-an-outbox))
+- **Azure:** Container Apps, PostgreSQL flexible server and Service Bus in Poland Central, about $0 a month
+- **Infrastructure as code:** every Azure resource is in [Terraform](infra/README.md), including a $10 budget alert and a guard against the wrong subscription
+- **CI/CD:** GitHub Actions runs all tests, pushes the Docker image to `ghcr.io` and deploys to Azure with OIDC (no stored passwords or keys), then runs a smoke test
+- **Tests:** 88 xUnit tests (unit, API on a real PostgreSQL, SignalR, messaging) and 5 Playwright end-to-end tests with two browsers
 
-**[API docs](https://it-helpdesk-production-f4fedb16.up.railway.app/docs)** · every endpoint with who can call it, request and response types, and a "try it" button (sign in with `POST /api/auth/demo` first). The raw OpenAPI document is at [`/openapi/v1.json`](https://it-helpdesk-production-f4fedb16.up.railway.app/openapi/v1.json).
+## Live links
+
+- **[Live demo on Railway](https://it-helpdesk-production-f4fedb16.up.railway.app)** · one-click demo accounts for a **user**, a **support agent** and an **admin**. It sleeps when idle, so the first load can take a few seconds.
+- **[Same app on Azure](https://ca-helpdesk.wittytree-a816fb6f.polandcentral.azurecontainerapps.io)** · Azure Container Apps with PostgreSQL and Service Bus, set up with Terraform and deployed by GitHub Actions ([how](#cloud-deployment)). It scales to zero when idle, so the first load can take up to a minute.
+
+- **[API docs](https://it-helpdesk-production-f4fedb16.up.railway.app/docs)** · every endpoint with who can call it, request and response types, and a "try it" button (sign in with `POST /api/auth/demo` first). The raw OpenAPI document is at [`/openapi/v1.json`](https://it-helpdesk-production-f4fedb16.up.railway.app/openapi/v1.json).
 
 > Tip: open the demo in two windows, sign in as the user in one and the agent in the other, and watch tickets, replies and status changes appear without a reload.
 
