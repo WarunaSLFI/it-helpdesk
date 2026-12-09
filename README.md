@@ -57,10 +57,11 @@ A ticket system for IT support. Users report problems, support agents pick them 
 ### The big picture
 
 ```mermaid
-flowchart LR
+flowchart TB
   Dev(["git push to main"]) --> GHA
 
   subgraph GHA["GitHub Actions"]
+    direction LR
     Tests["API, Angular, e2e<br/>and Terraform checks"] --> Image["Docker image<br/>to ghcr.io"]
     Image --> Deploy["Deploy with OIDC<br/>+ smoke test"]
   end
@@ -68,7 +69,9 @@ flowchart LR
   Browser["Angular app<br/>in the browser"]
 
   subgraph Azure["Azure · Poland Central · made with Terraform"]
+    direction TB
     subgraph CA["Container Apps (0–1 copies)"]
+      direction TB
       API["ASP.NET Core API<br/>+ SignalR hub"]
       Dispatcher["Outbox dispatcher"]
       Worker["Email worker"]
@@ -79,6 +82,7 @@ flowchart LR
   end
 
   subgraph Railway["Railway · demo"]
+    direction LR
     RApp["Same Docker image<br/>in-memory queue"]
     RDB[("PostgreSQL")]
   end
