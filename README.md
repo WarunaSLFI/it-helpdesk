@@ -182,11 +182,35 @@ They all run in GitHub Actions on every push. The end-to-end job starts the real
 The app runs in two places from the same Docker image:
 
 - **Railway:** the original demo. Railway builds the image from the repository.
-- **[Azure (Poland Central)](https://ca-helpdesk.wittytree-a816fb6f.polandcentral.azurecontainerapps.io):** set up with Terraform in [`infra/`](infra/README.md): Container Apps, PostgreSQL flexible server, Service Bus for the email queue, Log Analytics, and a $10 budget alert. Expected cost: about $0 a month on Azure for Students.
+- **[Azure (Poland Central)](https://ca-helpdesk.wittytree-a816fb6f.polandcentral.azurecontainerapps.io):** every resource is written in Terraform in [`infra/`](infra/README.md). Azure is an extra deployment; Railway is unchanged.
+
+### What Terraform creates on Azure
+
+| Resource | In plain words | Cost per month |
+| --- | --- | --- |
+| Resource group | A folder for everything below. Delete it and it is all gone. | Free |
+| Container Apps environment + app | Runs the Docker image (API + Angular). 0.25 vCPU, 0.5 GB, sleeps when nobody uses it, 1 copy at most. | Free within the monthly free grant |
+| PostgreSQL flexible server (B1ms, 32 GB) | The database. Smallest size. | Free for 12 months on Azure for Students |
+| Service Bus (Basic) + queue | The email queue, with 5 tries and a dead-letter queue. | ≈ $0.01 |
+| Log Analytics workspace | Stores and searches the app's JSON logs. Capped at 0.1 GB a day. | Free |
+| Managed identities + role assignments | Let the app use the queue, and GitHub Actions update the app, without passwords or keys. | Free |
+| Budget alert, $10 | Emails at 50 %, 80 % and 100 % of $10, and when Azure forecasts going over. It warns; it does not stop anything. | Free |
+
+**Expected total: about $0 a month.** Full details, prices and the options not picked are in [`infra/README.md`](infra/README.md).
+
+**The subscription guard.** The account has two Azure subscriptions. The Terraform provider is pinned to one subscription id, and every plan or apply stops with an error if that subscription isn't named "Azure for Students". So nothing can be created in the wrong one by mistake.
+
+### How a change gets to Azure
 
 On every push to `main`, once all tests pass, GitHub Actions pushes the image to `ghcr.io` and rolls it out to Azure. It signs in with **OIDC**: Azure trusts GitHub's short-lived token for this repository's `production` environment, so no password or key is stored in GitHub. After the rollout, a smoke test checks `/api/health` and that a signed-in browser is offered WebSockets for live updates.
 
 On Azure the email queue is **Service Bus** instead of the in-memory queue, so waiting messages survive restarts and scale-to-zero. The app reaches it with its own managed identity, and key-based access is switched off. The same end-to-end tests can run against the deployed app with `E2E_BASE_URL=<url> npx playwright test`. Against Azure they all pass, including the two-browser live-update test, with every browser connected over WebSockets.
+
+### Lessons learned
+
+- **Check what Azure picked for you.** The first Container Apps environment was created without a mode, and Azure made it "Express". Express doesn't support the app's own (system-assigned) managed identity, so deploys were rejected and the app couldn't reach Service Bus. The fix: recreate the environment with Microsoft's `azapi` provider and set the mode by hand (`WorkloadProfiles`, with the serverless Consumption profile). The database and Service Bus were not touched. Now the code says exactly what Azure builds.
+- **Read the exact OIDC subject.** The first OIDC sign-in failed because this repository's GitHub token uses the newer subject format with owner and repo ids (`repo:owner@id/repo@id:environment:production`), not the short `repo:owner/repo:...` form. The federated credential now matches the real token.
+- **New permissions take a minute.** Right after the app's identity got its Service Bus roles, reading the queue failed for about a minute. The emails simply waited in the queue and were all sent once the roles were active. Nothing was lost, which is the point of the queue.
 
 ## Run locally
 
